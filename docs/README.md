@@ -1,11 +1,14 @@
 # 開發文件
 
 本規劃以 `Basketball_Tactical_Analysis_Video_Proposal_v6` 為主要依據；與 HW1 不同之處，
-依 v6 決定範圍。S1 已有單場解析、JSON 匯出與球場回放介面；S2 與 S3 尚未實作。
+依 v6 決定範圍。S1 已有單場解析、JSON 匯出與球場回放；開發分支另有 S2 量測與戰術候選、
+S3 儲存解讀及具名戰術辨識原型，尚未驗證戰術語意準確率。
 
 | 文件 | 用途 |
 | --- | --- |
 | [換電腦交接指南](handoff.md) | 取得整合分支、準備資料、重建環境與啟動回放 |
+| [具名戰術辨識原型](named-play-recognition.md) | Horns／Floppy／Elevator 規則範圍、候選回放、測試與啟動 |
+| [整套戰術標註查核](named-play-data.md) | 外部標註取得結果、缺少的資料與索取草稿 |
 | [需求與簡報比較](requirements.md) | 來源摘要、兩版差異、階段範圍與需求對照 |
 | [系統架構與分工](architecture.md) | Backend／Frontend 邊界、資料流程與技術建議 |
 | [資料交換規格](data-contract.md) | 已實作的 S1 JSON 0.2.0、座標與時間定義、缺漏處理 |
@@ -18,12 +21,13 @@
 
 ## 目前開發狀態
 
-更新日期：2026-11-14。
+更新日期：2026-11-29。
 
 - Backend 可串流解析 SportVU 單場並匯出指定 event 的 JSON 0.2.0。
 - Frontend 可回放真實片段，支援時間控制、球員選取、軌跡與品質警告。
-- Windows 整合版本：Python 52 個測試與 JavaScript 7 個測試通過；macOS 與另一台電腦待實測。
-- 程式與文件由 GitHub 分支及 PR 同步；資料準備與匯出需在各開發環境完成。
+- S2 有動作量測、多人掩護候選與具名戰術規則；S3 有可追溯影格的儲存解讀與選用 API 介面。
+- Windows 開發版本：Python 150 個測試與 JavaScript 30 個測試通過；這些工程檢查不代表戰術準確率。
+- 程式與文件由 GitHub 開發分支同步；原始比賽及匯出集合仍在本機，macOS 與其他電腦待實測。
 
 開始開發請先閱讀 [README](../README.md)、[資料管理](../data/README.md) 與對應功能文件。
 需求文件以原始 Google Slides 連結及頁碼引用來源，不提交簡報暫存或資料集。

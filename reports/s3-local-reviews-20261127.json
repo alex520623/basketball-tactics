@@ -1,0 +1,74 @@
+{
+  "reports": [
+    {
+      "schema_version": "1.0.0",
+      "kind": "saved_evidence_review",
+      "clip_id": "0021500476-e197-s001",
+      "provenance": {"author": "Codex", "method": "conversation_evidence_review", "authored_date": "2026-11-27", "api_called": false, "semantic_accuracy_verified": false},
+      "source": {"input_clip_sha256": "1fb46f4cf1b66bec5663dc17280e4c423de4bcc1d9710876ca70985bf9dc3bdd", "input_evidence_sha256": "56c28c773f93af3400eea7d2cf2f663e3811ea27b0f7f02cdda645641188549f"},
+      "review": {
+        "clip_id": "0021500476-e197-s001",
+        "summary": "Turner 的突破標註先於 Lee 的切入，隨後有傳球及持球者轉換標註，符合突破後銜接切入接應的時間順序。尚無法確認突破是否造成防守空檔。",
+        "observations": [
+          {"text": "Turner 的 DRIVE 標註為片段 1.60–2.52 秒，期間移動路徑 9.15 ft；最近觀測對手的最小距離為 2.37 ft。", "evidence_ids": ["0021500476-e197-s001-p202323-40-63"]},
+          {"text": "Lee 的 CUT 標註為 2.80–3.24 秒，與球的 XY 距離由 9.10 降至 1.21 ft；期間最近觀測對手距離至少 8.16 ft。", "evidence_ids": ["0021500476-e197-s001-p101135-70-81"]},
+          {"text": "研究事件標註在 2.56–3.24 秒記錄 PASS，持球者標註在 2.88 秒轉為 Lee；這些時間不能直接當作精確接球瞬間。", "evidence_ids": ["0021500476-e197-s001-p202323-40-63", "0021500476-e197-s001-p101135-70-81"]}
+        ],
+        "interpretations": [
+          {"text": "動作標註與事件順序支持將此片段描述為突破後的切入接應。Lee 是值得回放確認的接應選項；尚無證據證明防守者被 Turner 吸引。", "evidence_ids": ["0021500476-e197-s001-p202323-40-63", "0021500476-e197-s001-p101135-70-81"]}
+        ],
+        "conditional_suggestions": [
+          {"text": "回放 2.56–3.24 秒，核對 Turner 到 Lee 的傳球路線及防守位置；可將 Lee 的切入時機列為持球者的觀察點。", "condition": "須先確認兩人屬同一次進攻配合，且傳球路線確實可用；目前摘要沒有計算傳球線是否被阻擋。", "evidence_ids": ["0021500476-e197-s001-p202323-40-63", "0021500476-e197-s001-p101135-70-81"]}
+        ],
+        "limitations": ["DRIVE／CUT 來自外部研究標註，並非本專案或這份報告獨立辨識。", "最近觀測對手不等於已確認盯防者；XY 距離不能單獨證明空檔或可傳球。", "攻擊籃框方向、防守責任與進攻意圖尚未確認；本報告沒有獨立教練或影像驗證。", "研究記錄的投籃命中不能單獨證明決策最佳。"]
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "kind": "saved_evidence_review",
+      "clip_id": "0021500476-e380-s001",
+      "provenance": {"author": "Codex", "method": "conversation_evidence_review", "authored_date": "2026-11-27", "api_called": false, "semantic_accuracy_verified": false},
+      "source": {"input_clip_sha256": "25125d8881dd8f89fce3477f49a30bb94823bfd5e8a148c373ec60d5d5bd4029", "input_evidence_sha256": "d9e331c4a21b9dbd4e4441829a60d086a5b4c415fb81c4beac10a89de9198d3d"},
+      "review": {
+        "clip_id": "0021500476-e380-s001",
+        "summary": "Clarkson 突破期間，Russell 與 Bass 的切入標註部分重疊，之後的持球者標註轉為 Russell。這段適合檢查多人無球移動的配合與空間，但不足以命名完整戰術。",
+        "observations": [
+          {"text": "Clarkson 的 DRIVE 標註為 16.279–17.919 秒，期間路徑長度 22.45 ft；最近觀測對手的最小距離為 1.57 ft。", "evidence_ids": ["0021500476-e380-s001-p203903-407-448"]},
+          {"text": "Russell 的 CUT 標註為 16.719–18.041 秒，Bass 為 17.399–18.680 秒，兩者重疊 0.642 秒。", "evidence_ids": ["0021500476-e380-s001-p1626156-418-451", "0021500476-e380-s001-p101138-435-467"]},
+          {"text": "Russell 切入標註期間與球的 XY 距離由 28.13 降至 9.12 ft。研究事件在 17.960–18.520 秒記錄 PASS，持球者標註在 18.360 秒轉為 Russell。", "evidence_ids": ["0021500476-e380-s001-p1626156-418-451"]}
+        ],
+        "interpretations": [
+          {"text": "突破與兩名隊友的切入在時間上有重疊，可作為檢查持球與多人跑位協調的案例。只有時間重疊，尚不能判定牽制防守、掩護或空間壅塞。", "evidence_ids": ["0021500476-e380-s001-p203903-407-448", "0021500476-e380-s001-p1626156-418-451", "0021500476-e380-s001-p101138-435-467"]}
+        ],
+        "conditional_suggestions": [
+          {"text": "優先回放 17.399–18.041 秒，核對 Russell 與 Bass 的跑位是否交疊、進入相同接球區或限制持球者傳球視線，再討論錯開切入時間或位置。", "condition": "只有回放確認兩人的路線產生互相干擾，才適用錯開時機的建議；目前未計算跑位衝突或傳球線。", "evidence_ids": ["0021500476-e380-s001-p1626156-418-451", "0021500476-e380-s001-p101138-435-467"]}
+        ],
+        "limitations": ["DRIVE／CUT 是外部研究標註，沒有執行獨立戰術分類器。", "兩名球員的切入時間重疊不代表位置重疊；尚未驗證完整跑位關係。", "BALL_HANDLER 與 PASS 標註可同時變動，不能直接當作精確接球時間。", "尚未確認進攻方向、盯防分工、球員意圖或最優傳球選項；本報告未經獨立教練或影像驗證。"]
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "kind": "saved_evidence_review",
+      "clip_id": "0021500476-e426-s001",
+      "provenance": {"author": "Codex", "method": "conversation_evidence_review", "authored_date": "2026-11-27", "api_called": false, "semantic_accuracy_verified": false},
+      "source": {"input_clip_sha256": "8494002d75b21f122cf6d563797b90de1c853a85432f07c5f0ac3c8804cdf00a", "input_evidence_sha256": "1aead8570095f894b0f3f92f9bf4112a6b0033cc6d9a502b688e555072092c9f"},
+      "review": {
+        "clip_id": "0021500476-e426-s001",
+        "summary": "Lou Williams 的突破與 Russell 的切入在時間上重疊，隨後有傳球及持球者轉換標註。Russell 是可追查的接應路線；Randle 的切入標註只有 3 個影格，無法評價完整跑位。",
+        "observations": [
+          {"text": "Lou Williams 的 DRIVE 標註為 10.839–11.799 秒，期間移動路徑 13.52 ft；最近觀測對手最小距離為 1.79 ft。", "evidence_ids": ["0021500476-e426-s001-p101150-271-295"]},
+          {"text": "Russell 的 CUT 標註為 11.479–12.520 秒，與球的 XY 距離由 18.62 降至 0.63 ft；期間最近觀測對手距離至少 6.02 ft。", "evidence_ids": ["0021500476-e426-s001-p1626156-287-313"]},
+          {"text": "研究事件在 11.840–12.520 秒記錄 PASS，持球者標註在 12.160 秒轉為 Russell。Randle 的 CUT 標註為 12.640–12.720 秒，只有 0.080 秒、3 個影格。", "evidence_ids": ["0021500476-e426-s001-p1626156-287-313", "0021500476-e426-s001-p203944-316-318"]}
+        ],
+        "interpretations": [
+          {"text": "動作與事件順序支持將 Russell 視為此段可追查的切入接應路線。現有摘要不足以判斷防守是否被突破吸引，或接應後是否具備理想出手空間。", "evidence_ids": ["0021500476-e426-s001-p101150-271-295", "0021500476-e426-s001-p1626156-287-313"]},
+          {"text": "Randle 的標註時窗太短；即使量測覆蓋率為 100%，也不能推論他的整段切入品質、意圖或影響。", "evidence_ids": ["0021500476-e426-s001-p203944-316-318"]}
+        ],
+        "conditional_suggestions": [
+          {"text": "回放 11.840–12.720 秒，檢查 Russell 接應附近的對手位置、出手空間與其他隊友位置，再討論投籃、續傳或其他選擇。", "condition": "必須先確認實際接應與投籃情境；尚未量測出手干擾、傳球線或替代選項價值。", "evidence_ids": ["0021500476-e426-s001-p101150-271-295", "0021500476-e426-s001-p1626156-287-313"]}
+        ],
+        "limitations": ["DRIVE／CUT 是外部研究標註，尚無獨立辨識驗證。", "研究記錄的投籃未中不能單獨證明戰術或出手選擇不好。", "Randle 僅 0.080 秒的標註不足以評價完整跑位，需要更長的前後文。", "最近對手不等於盯防者；XY 距離不包含手部干擾或球的高度。", "本報告尚未確認進攻方向、精確接球時刻或最優決策，亦未經獨立教練或影像驗證。"]
+      }
+    }
+  ]
+}

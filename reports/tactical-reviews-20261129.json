@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0.0",
+  "knowledge_sha256": "8072e51c4699381952266a14a4fdec02c27dcc2650e5b7c7f32b497f794e1448",
+  "provenance": {"author": "Codex", "method": "conversation_llm_review", "authored_date": "2026-11-29", "api_called": false, "semantic_accuracy_verified": false},
+  "reviews": [
+    {
+      "candidate_id": "0021500209-e3-s001-screen-001",
+      "packet_fingerprint": "b3ce4615e547cabbbb55c6843f6d6c3d20535b6db286ca094835f222efe3cf97",
+      "assessment": "supported_candidate",
+      "summary": "Ellis 接近 Mahinmi 後離開，Beal 的路徑貼近掩護候選，支持將此段保留為持球掩護候選；是否實際形成有效掩護仍待確認。",
+      "observations": [
+        {"text": "交會前後，Ellis 從 Mahinmi 一側經過並移至較低的球場縱座標；Beal 在交會附近貼近 Mahinmi。", "frames": [390,420,424,435], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft","handler_displacement_ft"]},
+        {"text": "Hill 與 Miles 保持在較高的球場縱座標一側，George 與交會區域也有分隔。視窗後段球已遠離 Ellis，末端站位不應直接當成他仍持球時的傳球選擇。", "frames": [420,450,464], "measurements": ["other_201588_nearest_opponent_end_ft","other_101139_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "持球候選的接近及離開，連同原防守配對靠近 Mahinmi，符合可能利用掩護改變行進路線的局部形態。這些位置關係無法證明接觸、掩護品質或完整戰術名稱。", "frames": [405,420,424,435], "measurements": []}],
+      "defensive_response": [{"text": "前後幾何配對維持 Ellis 對 Beal、Mahinmi 對 Gortat；沒有足夠資料確認換防。此視窗未出現符合原型門檻的持續雙防守靠近，也不能據此斷言防守完全沒有協防。", "frames": [390,420,464], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "可優先比較交會後的 Mahinmi 接應路線與外圍隊友位置，檢查是否存在持球者能及時使用的出球窗口。", "condition": "只有在球仍由 Ellis 控制、接應者可接球且傳球線沒有被其他防守者封住時，才適用這項檢查；視窗末端距離本身不足以推薦傳球。", "frames": [420,435,450], "measurements": []}],
+      "limitations": ["未確認攻擊籃框、身體接觸及精確傳接球時間，因此不命名順下、外彈或防守繞行方式。", "候選角色與幾何配對是演算法推定；本次解讀尚未經戰術標註或教練核對。"]
+    },
+    {
+      "candidate_id": "0021500209-e6-s001-screen-001",
+      "packet_fingerprint": "f7b12f0675e0fa936fccddb478333e9c5b2ff2d33cf8d6d1a63fdf827bf157e8",
+      "assessment": "supported_candidate",
+      "summary": "Beal 與 Gortat 的交會、Ellis 的接近及隨後分離，支持持球掩護候選。防守配對的替代解差距較小，防守策略仍需保留不確定性。",
+      "observations": [
+        {"text": "Beal 接近 Gortat 並從附近經過，Ellis 同時靠近 Gortat；之後 Beal 與 Gortat 朝不同路線分開。", "frames": [325,340,352,370,384], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft","screener_after_displacement_ft"]},
+        {"text": "Wall 與 Porter 分布在交會區域不同的球場縱座標一側，Humphries 也在區域外移動。開頭球與 Beal 的距離較大，持球角色適用於前段投票與交會附近，不能擴張到整段。", "frames": [310,325,340,384], "measurements": ["holder_vote_share","other_202322_nearest_opponent_end_ft","other_203490_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "Beal 貼近 Gortat 且 Ellis 的路線進入掩護候選附近，使利用掩護的解釋比單純彼此遠離更合理，但無法確認是否實際擋住防守者。Gortat 後續位移不足以單獨命名順下或外彈。", "frames": [335,340,352,384], "measurements": []}],
+      "defensive_response": [{"text": "前後最佳幾何配對仍為 Beal 對 Ellis、Gortat 對 Mahinmi；後時窗配對成本與替代方案接近，因此不能當成穩定盯防的證明。未見符合原型門檻的持續雙防守靠近。", "frames": [340,370,384], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "比較 Beal 離開交會點時，Gortat 的接應方向與外圍接應是否提供不同出球路線；先檢查防守補位再選擇解讀。", "condition": "需先確認 Beal 當下仍控球、Gortat 的接應意圖及傳球線；外圍末端最近異隊距離不能代表整段空檔。", "frames": [345,355,370], "measurements": []}],
+      "limitations": ["尚無攻擊方向、身體接觸或完整回合控制權標註。", "未驗證換防、沉退、擠過與繞下；候選支持程度不等同準確率或教練建議的有效性。"]
+    },
+    {
+      "candidate_id": "0021500209-e6-s001-screen-002",
+      "packet_fingerprint": "bf2bb034a61986bb50613cea9b8ea9d5b0b4f8a8de4d89b57c31f845ca1c6a58",
+      "assessment": "insufficient_evidence",
+      "summary": "Humphries 雖接近 Hill，但 Wall 與掩護候選仍有間隔，後段球又移向 Humphries。此段不足以確認 Wall 實際利用了持球掩護。",
+      "observations": [
+        {"text": "Wall 沿較低球場縱座標移動，Humphries 在另一條路徑接近 Hill；最近的發起者與掩護候選距離仍較前一候選疏離。", "frames": [410,425,426,441], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft"]},
+        {"text": "球在前段接近 Wall，後段接近 Humphries；Gortat 的視窗末位置靠近異隊球員，不能把所有其他隊友都描述為空檔。", "frames": [410,441,456,470], "measurements": ["other_101162_nearest_opponent_end_ft","other_203078_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "可保留提前掩護、普通交錯及接續傳球等解釋。單憑 Humphries 靠近 Hill，無法確認掩護與 Wall 的突破路線具有實際關聯，因此先標記證據不足。", "frames": [421,425,441,456], "measurements": []}],
+      "defensive_response": [{"text": "前後幾何配對沒有顯示 Wall 與 Humphries 的防守配對交換，也未符合持續雙防守靠近門檻；這些結果不能補足進攻端是否真正使用掩護的缺口。", "frames": [395,425,470], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "先回看 Wall 開始控球及球離開他的時間，再判斷 Humphries 是掩護接應還是另一段傳球行動。若仍缺乏關聯，就保留未定而不給特定擋拆建議。", "condition": "需能在更完整的前後文確認控制權與兩人的行動順序；若只有目前局部座標，不應強制套用擋拆名稱。", "frames": [395,410,425,456,470], "measurements": []}],
+      "limitations": ["局部視窗可能包含控制權轉移，並非已切好的單一進攻回合。", "沒有攻擊方向、接觸或戰術意圖標註，不能以空間接近推定有效掩護。"]
+    },
+    {
+      "candidate_id": "0021500289-e11-s001-screen-001",
+      "packet_fingerprint": "e89cbbcb6838f86349090411d03b334dc0929134d5433fe2a06874250e26084a",
+      "assessment": "supported_candidate",
+      "summary": "Foye 經過 Lauvergne 附近、Canaan 同時貼近掩護候選，支持局部持球掩護候選。後段球移近 Lauvergne，但防守配對的變化不是簡單的兩人換防。",
+      "observations": [
+        {"text": "Foye 接近交會位置後離開，Canaan 在交會附近與 Lauvergne 靠近；Lauvergne 隨後移到另一位置，球也在後段接近他。", "frames": [115,141,145,160,175,190], "measurements": ["screener_handler_defender_min_ft","screener_after_displacement_ft"]},
+        {"text": "Gallinari 與 Mudiay 位在不同的球場縱座標一側；Arthur 同時從交會區域外移。局部四人之外的移動可能影響全隊幾何配對。", "frames": [115,145,190], "measurements": ["other_201568_nearest_opponent_end_ft","other_1626144_nearest_opponent_end_ft","other_201589_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "此段可解讀為掩護後可能接應的候選，因為發起者經過掩護附近，隨後球的位置轉向掩護候選。尚未確認接球時刻與攻擊方向，不能直接命名順下完成或成功擋拆。", "frames": [141,145,175,190], "measurements": []}],
+      "defensive_response": [{"text": "後時窗最佳幾何配對將 Foye 配到 Grant、Lauvergne 配到 Canaan，Arthur 配到 Noel，形成涉及其他球員的變動。配對替代成本差距也較小，因此不能縮成 Canaan 與 Noel 已執行兩人換防。", "frames": [115,145,190], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "可比較 Foye 離開交會後 Lauvergne 的接應位置，以及 Arthur 移動帶來的防守牽動；優先確認實際守人對象，避免依全隊配對表直接推薦破解換防。", "condition": "只有在能確認球仍由進攻方控制、Lauvergne 可接應且傳球路線可用時，才評估這條接應選擇。", "frames": [145,160,175,190], "measurements": []}],
+      "limitations": ["球接近球員不等同已確認傳球或接球；攻擊籃框與掩護接觸仍未知。", "全隊距離配對可能隨其他人的移動而重排，不能取代實際防守責任標註。"]
+    },
+    {
+      "candidate_id": "0021500289-e11-s001-screen-002",
+      "packet_fingerprint": "ae5db3233831c717ab2834b81d7ea653baa14bfe575dcf79992151e604283d61",
+      "assessment": "insufficient_evidence",
+      "summary": "Noel 與 Mudiay 很接近，但 McConnell 與 Noel 的路線間隔較大。防守者接近掩護候選本身，尚不足以確認持球掩護被使用。",
+      "observations": [
+        {"text": "McConnell 持續向較高球場縱座標方向移動，Noel 則往不同路線離開；Mudiay 在交會後貼近 Noel，但沒有看到發起者緊貼掩護候選的明確形態。", "frames": [455,470,484,500], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft"]},
+        {"text": "Canaan 與 Covington 在較高球場縱座標區域，Grant 位於另一側；末端距離僅描述當下最近異隊球員，不能由此命名整套進攻。", "frames": [440,470,515], "measurements": ["other_203477_nearest_opponent_end_ft","other_203496_nearest_opponent_end_ft","other_203924_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "可以是提前設置的掩護，也可能只是 Noel 與防守者交錯。缺少 McConnell 因掩護改線或防守路線受影響的清楚證據，故保留為證據不足。", "frames": [465,470,484,500], "measurements": []}],
+      "defensive_response": [{"text": "前後幾何配對仍為 McConnell 對 Mudiay、Noel 對 Lauvergne；沒有符合門檻的持續雙防守靠近。這僅描述局部空間，不足以判定繞下、擠過或沉退。", "frames": [440,470,515], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "先檢查更早的 McConnell 行進路線與 Noel 的設置順序；如果持球者沒有利用掩護，就將這段當成一般隊形移動展示，不附上特定擋拆破解建議。", "condition": "需看到掩護位置與持球者路線的時間關聯；單一最近距離或程式觸發不能滿足條件。", "frames": [440,455,470,500], "measurements": []}],
+      "limitations": ["沒有身體接觸、控制權及攻擊方向標註。", "證據不足是本次局部解讀，尚未構成經人工確認的負例標籤。"]
+    },
+    {
+      "candidate_id": "0021500289-e16-s001-screen-001",
+      "packet_fingerprint": "969f320476399cc9904258e691308b7fdd10a2b69ac2d5c6fc41a95488c5a1aa",
+      "assessment": "supported_candidate",
+      "summary": "McConnell 與 Grant 的交會及 Mudiay 的接近，支持持球掩護候選；後續有持續雙防守靠近的空間訊號，可討論壓力下接應，但尚不能定名夾擊。",
+      "observations": [
+        {"text": "McConnell 經過 Grant 附近後向另一區域移動，Mudiay 在交會時靠近 Grant；後段兩名原防守配對曾同時接近發起者。", "frames": [645,656,660,675,690], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft","two_defenders_close_duration_ms"]},
+        {"text": "Covington 從較低球場縱座標區域往外移，球在末端也接近他所在區域；Canaan 保持另一側位置。末端球已遠離 McConnell，因此不能把末端空間直接當成他持球時的決策畫面。", "frames": [630,660,690,705], "measurements": ["other_203496_nearest_opponent_end_ft","other_203477_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "掩護候選與防守配對的接近，連同交會後雙防守靠近，可作為持球者受到局部壓力的候選證據。Grant 後續位移與 Covington 接應區域值得一起觀察，但不能由此證明壓力造成出球。", "frames": [656,660,675,690,705], "measurements": []}],
+      "defensive_response": [{"text": "McConnell 與 Grant 的前後幾何配對沒有互換。雙防守靠近符合原型的持續條件，但缺少防守方向、責任與意圖，無法在延誤、短暫協防和夾擊之間定論；其他隊友的配對重排也不等同持球掩護換防。", "frames": [660,675,690], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "優先檢查壓力形成時 Covington 的接應及 Grant 移動後的空間，對照持球者是否仍有可用出球線；可展示為壓力下的候選閱讀。", "condition": "必須在 McConnell 仍控球的影格確認接應者與傳球線，而非以末端最近異隊距離當作已存在的安全傳球。", "frames": [660,675,690,705], "measurements": []}],
+      "limitations": ["雙防守距離訊號沒有證明夾擊成功、進攻優勢或得分價值。", "未確認攻擊方向與接球時間，因此不推定 Grant 的順下、外彈或 Covington 的實際接球結果。"]
+    },
+    {
+      "candidate_id": "0021500552-e4-s001-screen-001",
+      "packet_fingerprint": "896abe3dc7fb733c178197f1f33539e9b265fa03a1256fa6a562019369609559",
+      "assessment": "supported_candidate",
+      "summary": "Wall 經過 Gortat 附近且 Oladipo 貼近掩護候選，支持局部持球掩護候選。後續同時出現雙防守靠近與原始幾何配對交換，但不足以確認真正換防。",
+      "observations": [
+        {"text": "Wall 從較高球場縱座標移向交會區域，Gortat 在其路徑附近，Oladipo 也靠近 Gortat；之後兩名原防守配對曾同時靠近 Wall。", "frames": [155,170,174,186,201], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft","two_defenders_close_duration_ms"]},
+        {"text": "Dudley 與 Temple 位於較低球場縱座標一側，Porter 保持另一側。這些分布提供全隊站位背景，但末端與最近異隊球員的距離沒有描述傳球線。", "frames": [141,170,215], "measurements": ["other_201162_nearest_opponent_end_ft","other_202066_nearest_opponent_end_ft","other_203490_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "此段適合展示掩護後防守關係含混的情境：局部接近支持掩護候選，但全隊最佳幾何配對與實際最近追防者可能不同。不要把配對表的改變直接命名為換防完成。", "frames": [170,186,201,215], "measurements": []}],
+      "defensive_response": [{"text": "原始配對表由 Wall 對 Oladipo、Gortat 對 Vucevic，改為 Wall 對 Vucevic、Gortat 對 Oladipo；然而原型的完整交換條件未通過，後段 Oladipo 仍靠近 Wall。因此應保留換防、協防與全隊配對重排等解釋，而非宣告已換防。", "frames": [141,170,201,215], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "可比較雙防守靠近期間，Gortat 接應與 Dudley、Temple 所在一側是否形成不同出球路徑，並先核對實際防守責任。", "condition": "只有在 Wall 當時仍控球、接應時機成立且其他防守者沒有封鎖傳球線時，才可把這些路徑當成可用選項。", "frames": [174,186,201], "measurements": []}],
+      "limitations": ["全隊幾何配對不是盯防標註；持續靠近不等同夾擊。", "攻擊籃框、身體接觸與精確控制權尚未確認，因此不判定沉退、順下、外彈或最佳決策。"]
+    },
+    {
+      "candidate_id": "0021500552-e4-s001-screen-002",
+      "packet_fingerprint": "b0ee68d7b6902b0a905f838322909bfa66d8e99ef0f2142129e46c7a82cc99e3",
+      "assessment": "supported_candidate",
+      "summary": "Fournier 接近 Vucevic 所在位置、Temple 隨後貼近掩護候選，支持可能使用持球掩護的解釋。後段球離開 Fournier 附近，不能把整段當成持續運球突破。",
+      "observations": [
+        {"text": "Fournier 接近交會區域，Temple 靠近 Vucevic；之後 Fournier 與 Vucevic 的路線分開。球在較後影格已移到遠離 Fournier 的區域。", "frames": [916,930,933,935,946,975], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft","screener_after_displacement_ft"]},
+        {"text": "Frye、Harris 與 Oladipo 的視窗末位置都各有異隊球員靠近；不能將交會之外的隊友一律描述成無人防守。", "frames": [930,960,975], "measurements": ["other_101112_nearest_opponent_end_ft","other_202699_nearest_opponent_end_ft","other_203506_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "發起者接近、原防守配對貼近掩護候選及後續分離，可支持局部掩護候選；仍需保留普通交錯的可能。後段球的位置變化不提供精確傳接球事件，也不證明這次掩護帶來進攻優勢。", "frames": [926,930,933,946], "measurements": []}],
+      "defensive_response": [{"text": "前後最佳幾何配對仍為 Fournier 對 Temple、Vucevic 對 Gortat，沒有符合原型門檻的持續雙防守靠近。由於攻擊方向未知，不能進一步判定沉退或持球防守者從哪一側繞過掩護。", "frames": [901,930,975], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "先比較 Fournier 在球離開前的繼續移動與 Vucevic 接應，再檢查外圍實際傳球線；其他隊友受到貼近時，可把拒絕冒險傳球也保留為候選閱讀。", "condition": "需確認球尚由 Fournier 控制及接應者的防守壓力；最近異隊距離不能單獨決定傳球、投籃或持球突破何者最佳。", "frames": [930,935,946], "measurements": []}],
+      "limitations": ["沒有確認接觸、攻擊籃框、出球事件與進攻結果。", "本次支持的是待驗證掩護候選，沒有辨認整套戰術、因果效果或最優決策。"]
+    },
+    {
+      "candidate_id": "0021500552-e7-s001-screen-001",
+      "packet_fingerprint": "3fba90a560ff04b992ab503579cf611a019cb111856ab0a4b817ec755f9bca6f",
+      "assessment": "insufficient_evidence",
+      "summary": "Wall 與 Dudley 附近雖觸發掩護候選，但多名進攻球員同時大幅推進。現有局部視窗不足以排除一般隊形前移或交錯，暫不確認持球掩護。",
+      "observations": [
+        {"text": "Wall、Dudley 及其原防守配對向較低球場橫座標移動；Oladipo 與 Dudley 的最近位置出現在視窗後端。", "frames": [95,125,155,170], "measurements": ["handler_screener_min_ft","screener_handler_defender_min_ft"]},
+        {"text": "Temple 與 Gortat 在同一短視窗大幅前移，Porter 也向較低球場橫座標移動；因此必須把全隊移動納入解讀，而非僅看 Dudley 的局部低速。", "frames": [95,125,170], "measurements": ["other_101162_nearest_opponent_end_ft","other_202066_nearest_opponent_end_ft","other_203490_nearest_opponent_end_ft"]}
+      ],
+      "interpretations": [{"text": "可能存在提前掩護，也可能是轉換過程中的一般交錯。缺少完整控制權與更早前文，無法確認快攻階段或 Wall 是否實際藉由 Dudley 擺脫防守，因此保留證據不足。", "frames": [95,110,125,140,170], "measurements": []}],
+      "defensive_response": [{"text": "前後幾何配對未交換；雙防守靠近的片段較短，沒有通過原型的持續條件。這個未通過結果不等同已證明沒有協防，更不能單憑此段定名換防或夾擊。", "frames": [125,140,155,170], "measurements": ["two_defenders_close_duration_ms"]}],
+      "conditional_suggestions": [{"text": "先補看推進開始之前的站位與控制權，確認 Dudley 是否有意建立掩護位置；若沒有更強證據，就以全隊推進與接應位置展示，不給特定擋拆破解指令。", "condition": "需能區分全隊共同前移與實際掩護使用；目前局部距離觸發本身不滿足這個條件。", "frames": [95,110,125,170], "measurements": []}],
+      "limitations": ["缺少完整進攻回合與攻擊方向，不能確認快攻、提前掩護或固定半場戰術。", "未經戰術標註核對；本次證據不足判斷不能當成正式負例或準確率統計。"]
+    }
+  ]
+}

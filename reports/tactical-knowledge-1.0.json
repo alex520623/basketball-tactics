@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "purpose": "Definitions and limits for reviewing unvalidated tracking-based tactical candidates; not training labels.",
+  "reference": "https://websites.umich.edu/wiensj/papers/SSAC2016.pdf",
+  "reference_scope": "Background for four-role ball-screen analysis and defensive reactions; these cards are project interpretation guidance, not a reproduction of the paper classifier.",
+  "cards": [
+    {"id": "ball_screen", "name": "持球掩護候選", "requires": "持球依據、同隊配合、掩護者與持球防守者的時空關係，以及持球者使用掩護前後的路線。", "limits": "球員靠近、停留或交錯本身不能確認掩護；角色和盯防關係仍是推估。可判定支持候選、證據不足或不支持。"},
+    {"id": "roll_pop", "name": "順下／外彈", "requires": "掩護配合的依據、後續跑位，以及已確認的攻擊籃框方向。", "limits": "本批方向未確認，保留未知；只能描述來源座標下的移動、接應位置和距離變化。"},
+    {"id": "switch", "name": "換防", "requires": "兩名防守者在交會後持續交換原本防守對象的依據。", "limits": "前後最小距離配對變化只是一項線索，不能當成實際防守責任。配對未交換也不能證明沒有換防。"},
+    {"id": "pressure", "name": "延誤／包夾候選", "requires": "兩名防守者接近持球者的持續性、移動方向、球權連續性及後續恢復或維持壓迫的行為。", "limits": "雙人靠近不能單獨確認協同包夾；持球依據不足或瞬間交錯時保留未知。"},
+    {"id": "off_ball", "name": "其他隊友與協防空間", "requires": "其餘球員同時段的位置、跑位、與接應者及異隊球員的關係。", "limits": "距離較大不是已確認空檔；攻擊方向未確認時，不直接命名強弱側。傳球可行性、出手品質及最佳選擇尚未估計。"}
+  ],
+  "review_rules": [
+    "Separate measured facts, interpretations, defensive response, conditional suggestions and limitations.",
+    "All statements must cite actual evidence IDs from the supplied packet; numerical displays must reference packet measurement keys.",
+    "Candidate roles, nearest opponents and spatial pairings are not ground-truth possession or defensive assignments.",
+    "Allow disagreement with the candidate detector; do not force every candidate to be a successful screen.",
+    "No invented attack direction, contact, foul, intent, catch moment, scoring probability or optimal decision.",
+    "This is a prerecorded conversation review, not a live website API call or an independently verified coaching judgment."
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "audited_date": "2026-11-29",
+  "purpose": "Find source-authored named offensive set-play labels for course-project validation",
+  "status": "no_usable_named_play_annotations_acquired",
+  "hooptransformer": {
+    "repository": "https://github.com/Mr81wx/HoopTransformer",
+    "commit": "74c8004171f1f61a9153982172dacfee1ec4e0bc",
+    "complete_tree_inspected": true,
+    "blob_files": 77,
+    "branches": [
+      "main"
+    ],
+    "release_count": 0,
+    "index": {
+      "url": "https://raw.githubusercontent.com/Mr81wx/HoopTransformer/74c8004171f1f61a9153982172dacfee1ec4e0bc/embedding_detail.csv",
+      "bytes": 4776548,
+      "git_blob_sha1": "19c80b3b5da80501a9e796d37b0b4f32445b576e",
+      "sha256": "3cba9f17702fcde879985f8914aee2ef32a8339ef23e56855c35c1a74da190f2",
+      "row_count": 90524,
+      "columns": [
+        "Eventid"
+      ]
+    },
+    "index_unique_rows": 90524,
+    "index_unique_game_ids": 619,
+    "local_tracking_game_ids": 631,
+    "matched_local_game_ids": 619,
+    "unmatched_game_ids": [],
+    "named_tactic_keyword_rows": 0,
+    "named_tactic_label_column_present": false,
+    "start_end_time_columns_present": false,
+    "scene3_pickle_files_in_tree": [],
+    "embedding_blob_count": 31,
+    "embedding_payloads_downloaded": false,
+    "alignment_level": "Game ID overlap only; no validated possession or frame alignment",
+    "filename_middle_number_semantics": "Unconfirmed; do not equate with SportVU source eventId"
+  },
+  "hoop_mssl": {
+    "paper": "https://doi.org/10.1016/j.ish.2025.11.001",
+    "reported_named_play_class_count": 14,
+    "reported_examples": [
+      "elevator",
+      "floppy",
+      "horns"
+    ],
+    "author_label_download_verified": false,
+    "same_name_reimplementation": "https://github.com/ytrqua3/Hoop-MSSL",
+    "reimplementation_commit": "f33a4c0130c70fef9f12ef8c0af51d5c705c2021",
+    "reimplementation_readme_says_only_player_level_decoders_trained": true,
+    "reimplementation_is_verified_author_release": false
+  },
+  "missing_for_named_play_validation": [
+    "Source-authored label table mapping samples to named offensive plays",
+    "Class definitions and mapping, including overlapping formations/actions and unknown cases",
+    "Sample identity and game/period/start/end time or unambiguous original-frame mapping",
+    "Possession preprocessing/segmentation mapping for the referenced Scene3 pickle files",
+    "Label provenance, annotation protocol and permitted course-project use"
+  ],
+  "network_and_access_notes": [
+    "GitHub connector exposed file metadata but empty CSV content; fetched pinned raw CSV with a strict size cap and verified Git blob SHA1 plus SHA256",
+    "Sandbox DNS failed; scoped unsandboxed download succeeded",
+    "OpenReview PDF returned browser verification; ScienceDirect returned HTTP 403; neither failure proves labels are unavailable elsewhere"
+  ],
+  "changes_to_existing_data_or_models": false,
+  "training_started": false,
+  "labels_added_to_current_clips": false,
+  "messages_sent_to_authors": false
+}

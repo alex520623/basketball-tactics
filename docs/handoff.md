@@ -1,11 +1,12 @@
 # 換電腦交接指南
 
-這份指南用來在另一台 Windows 或 macOS 電腦接續 S1 開發。
+這份指南用來在另一台 Windows 或 macOS 電腦接續開發。
 程式從 GitHub 取得；比賽原檔另外準備；Python 環境在新電腦重新建立。
 
 ## 先取得正確版本
 
-目前整合版本在 **`handoff/s1-development`**，包含球場回放與整場多事件驗證。
+目前整合版本在 **`handoff/s1-development`**，包含球場回放、整場多事件驗證、S2 候選與量測、
+儲存的 S3 解讀及具名戰術辨識原型。
 `main` 尚未包含這些功能。交接分支整合以下兩份工作，沒有將它們合併至 main：
 
 | 工作 | 原分支／PR | 整合基準 |
@@ -145,7 +146,28 @@ node --test tests/test_viewer_model.mjs
 
 下一步先核對新電腦的回放與測試結果，再用 event 29、80、265 檢查缺球、缺球員與空時鐘。
 這三份匯出可依 [多事件驗證文件](multi-event-validation.md) 重新產生。
-S2、S3、LLM 與其他比賽的下載尚未開始。
+2026-11-29 開發電腦已完成 S2／S3 與具名戰術原型，完整 Python **150 passed**、Node **30 passed**，
+`pip check` 通過。這是開發電腦已有本機資料時的結果，未代表新電腦已通過。
+新電腦缺少原始比賽或衍生輸出時，部分測試會 skip；輸出目錄不會隨 clone／pull 提供。
+
+新增功能的入口：
+
+- [具名戰術辨識](named-play-recognition.md)：Horns／Floppy／Elevator 的部分時序模式規則，
+  開發電腦已保留五個 Horns 起手式候選；語意準確率未驗證。
+- [球場回放及儲存解讀](local-viewer.md)：S2 量測、多人掩護候選及本機 S3 解讀的準備方式。
+- `reports/` 保存少量人工撰寫的知識規則、對話解讀與來源查核紀錄，用於重現與對照；
+  大型追蹤資料、匯出集合、影片、模型與真實 `.env` 留在本機。
+
+只準備上述單場的 event 2 匯出，也能先試跑同一套具名規則，無須下載整份資料集：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.build_named_play_collection --base-dir outputs/s1-event-2 --output-dir outputs/named-plays-local
+.\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-plays-local --port 8009
+```
+
+輸出目錄須不存在。單一片段不保證命中支援戰術；此時會顯示無法判定。
+五個已展示候選需要對應的本機集合，重現步驟與範圍見具名戰術文件。
+純回放、規則辨識及讀取已儲存解讀均不需要 API Key；選用的即時 OpenAI 介面才需要設定。
 
 ## 後續修改與切換電腦
 
