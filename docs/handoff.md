@@ -5,9 +5,10 @@
 
 ## 先取得正確版本
 
-目前整合版本在 **`handoff/s1-development`**，包含球場回放、整場多事件驗證、S2 候選與量測、
-儲存的 S3 解讀及具名戰術辨識原型。
-`main` 尚未包含這些功能。交接分支整合以下兩份工作，沒有將它們合併至 main：
+目前整合版本在 **`main`**，包含球場回放、整場多事件驗證、S2 候選與量測、
+儲存的 S3 解讀、戰術辨識原型與新版 COURTSIDE 工作站。
+2026-12-02 已依使用者要求將通過測試的交接版本同步至 main；`handoff/s1-development` 保留先前交接版本。
+下表記錄早期 S1 整合來源：
 
 | 工作 | 原分支／PR | 整合基準 |
 | --- | --- | --- |
@@ -28,22 +29,22 @@ git --version
 python3.12 --version
 ```
 
-找不到命令時先完成安裝。此 repository 為 Private，clone 時須使用有存取權限的 GitHub 帳號。
+找不到命令時先完成安裝。若 Git 提示需要驗證，使用有存取權限的 GitHub 帳號；推送需要寫入權限。
 若已安裝 GitHub CLI，可先執行 `gh auth login --hostname github.com --git-protocol https --web`。
 GitHub 登入須由本人在新電腦完成，不複製原電腦的憑證。
 
 第一次取得專案：
 
 ```bash
-git clone --branch handoff/s1-development https://github.com/alex520623/basketball-tactics.git
+git clone --branch main https://github.com/alex520623/basketball-tactics.git
 cd basketball-tactics
 git status --short --branch
 ```
 
 已經 clone 過時，先用 `git status` 確認有沒有未提交修改，保留自己的工作再切分支。
-執行 `git fetch origin` 後，首次取得交接分支用
-`git switch --track origin/handoff/s1-development`；已存在則用 `git switch handoff/s1-development`，
-再執行 `git pull --ff-only`。確認目前分支名稱正確，才繼續安裝。
+執行 `git fetch origin` 後，切換到 `main` 並執行 `git pull --ff-only`。
+若只有舊交接分支且尚無本機 main，可先用 `git switch --track origin/main`。
+確認目前分支名稱與工作目錄狀態，再繼續安裝。
 
 ## 準備這一場比賽
 
@@ -171,7 +172,7 @@ node --test tests/test_viewer_model.mjs
 
 ## 後續修改與切換電腦
 
-這次交接先從整合分支接續，新增工作使用自己的分支：
+之後從最新 main 接續，新增工作使用自己的分支：
 
 ```bash
 git switch -c feat/你的工作名稱
@@ -180,6 +181,4 @@ git switch -c feat/你的工作名稱
 每位開發者在 repository 內設定自己的 Git 姓名與驗證過的 email；只使用 `git config --local`。
 切換電腦前，將程式變更 commit 並 push；資料與輸出留在各自電腦。
 另一台電腦先確認工作目錄乾淨，再 fetch、切換同一工作分支並 `git pull --ff-only`。
-從交接分支開始的修改，PR 先以 `handoff/s1-development` 為目標，讓審閱只包含新增的變更。
-PR #3 與 #5 完成審閱並合併 main 後，再同步 main 並調整後續 PR 的目標。
-合併 main 前透過 PR 審閱，不直接將交接分支或功能分支合併至 main。
+後續 PR 以 `main` 為目標。本次已依使用者明確要求同步主分支；日常功能開發仍先透過 PR 審閱，再合併至 main。

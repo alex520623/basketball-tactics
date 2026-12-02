@@ -5,8 +5,8 @@ MM 課程專案，透過籃球追蹤資料分析球員移動與戰術，並以�
 S1 已支援 SportVU 單場事件解析、標準化 JSON 匯出，以及 2D 球場與球員軌跡回放。
 可播放、暫停、逐格檢視、拖曳時間、調整速度、選取球員，並查看資料品質警告。
 
-換電腦接續開發請先看 [交接指南](docs/handoff.md)。目前整合回放與全場驗證的版本位於
-`handoff/s1-development` 分支，尚未合併到 `main`。
+換電腦接續開發請先看 [交接指南](docs/handoff.md)。整合回放、S2 分析、儲存解讀與新版 COURTSIDE
+工作站已於 2026-12-02 同步至 `main`；`handoff/s1-development` 保留先前的交接版本。
 
 執行方式見 [S1 Backend](docs/backend-s1.md) 與 [球場回放](docs/local-viewer.md)。
 資料來源、取得方式與使用範圍見 [資料管理](data/README.md)。
@@ -80,8 +80,8 @@ GitHub 提供程式與文件。組員 clone 後，先依下列步驟安裝環境
 需要 Git 與 Python **3.12.x**。套件包含 NumPy、pandas、pytest 與串流解析器 ijson，
 版本由 `requirements.txt` 與 `pyproject.toml` 指定。間接依賴尚未完整鎖定。
 
-此 repository 為 Private，組員須先接受協作邀請。首次 clone 時，依 Git 的提示登入
-有存取權限的 GitHub 帳號。若使用 GitHub CLI，可先執行：
+若 Git 提示需要驗證，請登入有存取權限的 GitHub 帳號；推送變更需要寫入權限。
+若使用 GitHub CLI，可先執行：
 
 ```bash
 gh auth login --hostname github.com --git-protocol https --web
@@ -90,7 +90,7 @@ gh auth login --hostname github.com --git-protocol https --web
 ### Windows（PowerShell）
 
 ```powershell
-git clone --branch handoff/s1-development https://github.com/alex520623/basketball-tactics.git
+git clone --branch main https://github.com/alex520623/basketball-tactics.git
 cd basketball-tactics
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -113,7 +113,7 @@ $projectPython = Get-ChildItem .tools/python -Filter python.exe -Recurse | Selec
 先安裝符合電腦架構的 Python 3.12，再執行：
 
 ```bash
-git clone --branch handoff/s1-development https://github.com/alex520623/basketball-tactics.git
+git clone --branch main https://github.com/alex520623/basketball-tactics.git
 cd basketball-tactics
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
