@@ -46,7 +46,7 @@ def request(server, path, method="GET", host=None):
 
 def test_real_export_routes_and_head(server):
     assert server.server_address[0] == "127.0.0.1"
-    for path in ["/", "/styles.css", "/app.mjs", "/model.mjs"]:
+    for path in ["/", "/styles.css", "/app.mjs", "/model.mjs", "/workbench.mjs", "/named-llm.mjs", "/workstation.mjs"]:
         status, headers, content = request(server, path)
         assert status == 200 and content
         assert headers["Cache-Control"] == "no-store"

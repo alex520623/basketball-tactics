@@ -143,8 +143,11 @@ def _held(w, coordinates, index, shape, offense, handler, function):
     return all(function(coordinates[w.at(k)], handler, offense) == shape for k in range(start, t+1, 100))
 
 
-def recognize_named_plays(clip, clip_sha256, rules=None):
+def recognize_named_plays(clip, clip_sha256, rules=None, *, enabled_patterns=None):
     rules = rules or NamedPlayRules()
+    enabled = set(PATTERNS) if enabled_patterns is None else set(enabled_patterns)
+    if not enabled <= PATTERNS.keys():
+        raise ValueError("Unknown legacy named pattern")
     if (clip.get("schema_version") != "0.2.0" or clip.get("coordinate_system", {}).get("unit") != "ft"
             or clip["coordinate_system"]["court_length"] != 94 or clip["coordinate_system"]["court_width"] != 50):
         raise ValueError("Named patterns require existing 94 x 50 ft S1 clips")
@@ -201,7 +204,7 @@ def recognize_named_plays(clip, clip_sha256, rules=None):
                 offense = [j for j, pid in enumerate(w.ids) if w.teams[pid] == w.teams[w.ids[handler]]]
                 if max(coordinates[index, offense, 0]) > 47:
                     continue
-                shape = _horns_shape(coordinates[index], handler, offense)
+                shape = _horns_shape(coordinates[index], handler, offense) if "horns" in enabled else None
                 if shape and _held(w, coordinates, index, shape, offense, handler, _horns_shape):
                     setup = w.at(t-rules.formation_dwell_ms)
                     for post in (shape["post_a"], shape["post_b"]):
@@ -226,7 +229,7 @@ def recognize_named_plays(clip, clip_sha256, rules=None):
                                          [("screen_separation", "交會時發起者與高位候選距離", "distance", handler, post, k, k),
                                           ("initiator_motion", "成形後發起者淨位移", "displacement", handler, None, index, end)], "Horns 持球掩護起手式")
                                     break
-                shape = _floppy_shape(coordinates[index], handler, offense)
+                shape = _floppy_shape(coordinates[index], handler, offense) if "floppy" in enabled else None
                 if shape and _held(w, coordinates, index, shape, offense, handler, _floppy_shape):
                     cutter = shape["receiver"]
                     for later in range(t+600, int(min(t+rules.followup_ms, w.times[-1]-200)), rules.scan_ms):
@@ -252,7 +255,7 @@ def recognize_named_plays(clip, clip_sha256, rules=None):
                                   ("screen_separation", "繞出時與選定掩護者距離", "distance", cutter, first_screen, cross, cross)], "Floppy 雙掩護側繞出接應" if len(used) == 2 else "Floppy 單掩護側繞出接應")
                             break
                 # Elevator requires a cutter crossing the gate, closing, then a receiver cue.
-                if t+600+rules.receive_dwell_ms > w.times[-1]:
+                if "elevator" not in enabled or t+600+rules.receive_dwell_ms > w.times[-1]:
                     continue
                 for a, b in combinations([j for j in offense if j != handler], 2):
                     gate = coordinates[index, [a, b]]

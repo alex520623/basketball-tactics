@@ -27,6 +27,9 @@ def create_server(data_dir: Path | str, port: int = 8000, *, env_file=None, revi
               "/styles.css": (assets / "styles.css", "text/css; charset=utf-8"),
               "/app.mjs": (assets / "app.mjs", "text/javascript; charset=utf-8"),
               "/model.mjs": (assets / "model.mjs", "text/javascript; charset=utf-8"),
+              "/workbench.mjs": (assets / "workbench.mjs", "text/javascript; charset=utf-8"),
+              "/named-llm.mjs": (assets / "named-llm.mjs", "text/javascript; charset=utf-8"),
+              "/workstation.mjs": (assets / "workstation.mjs", "text/javascript; charset=utf-8"),
               "/data/manifest.json": (manifest_path, "application/json; charset=utf-8")}
     ids, paths = set(), set()
     for entry in manifest["clips"]:
@@ -85,6 +88,17 @@ def create_server(data_dir: Path | str, port: int = 8000, *, env_file=None, revi
             if not named_path.is_relative_to(root):
                 raise ValueError("Named-play file resolves outside data-dir")
             routes["/data/" + named_relative] = named_path, "application/json; charset=utf-8"
+        for field, folder, prerequisite in (("named_packet_path", "named-packets", named_relative),
+                                             ("named_review_path", "named-reviews", entry.get("named_packet_path"))):
+            relative_resource = entry.get(field)
+            if relative_resource is None:
+                continue
+            if not prerequisite or relative_resource != f"{folder}/{cid}.json":
+                raise ValueError("Unsafe named-action review resource or missing prerequisite")
+            resource = (root / relative_resource).resolve(strict=True)
+            if not resource.is_relative_to(root):
+                raise ValueError("Named-action review resource resolves outside data-dir")
+            routes["/data/" + relative_resource] = resource, "application/json; charset=utf-8"
     for path, _ in routes.values():
         if not path.is_file() or path.stat().st_size > 10 * 1024 * 1024:
             raise ValueError(f"Preview file missing or exceeds the 10 MiB limit: {path.name}")

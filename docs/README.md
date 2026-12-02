@@ -7,7 +7,12 @@ S3 儲存解讀及具名戰術辨識原型，尚未驗證戰術語意準確率�
 | 文件 | 用途 |
 | --- | --- |
 | [換電腦交接指南](handoff.md) | 取得整合分支、準備資料、重建環境與啟動回放 |
+| [使用者介面改版](ux-redesign.md) | 現況查核、三區工作流程、真實 S2 視覺化、畫面比較與驗證 |
+| [第二次工作站改版](workstation-v2.md) | 深石墨工作站、可收合片段庫、調寬面板、同步解讀與提問、三種解析度驗收 |
 | [具名戰術辨識原型](named-play-recognition.md) | Horns／Floppy／Elevator 規則範圍、候選回放、測試與啟動 |
+| [擴充戰術候選](extended-play-recognition.md) | v2 停用 Elevator，加入六類配合規則與真實 Chicago 候選 |
+| [十場固定規則掃描](multi-game-pattern-scan.md) | 新增十場完整掃描、六類展示候選、來源核對與啟動 |
+| [具名配合解讀與提問](named-llm-review.md) | 二十個候選證據包、六份有引用的對話解讀、戰術問題匯出與啟動 |
 | [整套戰術標註查核](named-play-data.md) | 外部標註取得結果、缺少的資料與索取草稿 |
 | [需求與簡報比較](requirements.md) | 來源摘要、兩版差異、階段範圍與需求對照 |
 | [系統架構與分工](architecture.md) | Backend／Frontend 邊界、資料流程與技術建議 |
@@ -26,7 +31,7 @@ S3 儲存解讀及具名戰術辨識原型，尚未驗證戰術語意準確率�
 - Backend 可串流解析 SportVU 單場並匯出指定 event 的 JSON 0.2.0。
 - Frontend 可回放真實片段，支援時間控制、球員選取、軌跡與品質警告。
 - S2 有動作量測、多人掩護候選與具名戰術規則；S3 有可追溯影格的儲存解讀與選用 API 介面。
-- Windows 開發版本：Python 150 個測試與 JavaScript 30 個測試通過；這些工程檢查不代表戰術準確率。
+- Windows 開發版本：Python 194 個測試與 JavaScript 40 個測試通過；這些工程檢查不代表戰術準確率。
 - 程式與文件由 GitHub 開發分支同步；原始比賽及匯出集合仍在本機，macOS 與其他電腦待實測。
 
 開始開發請先閱讀 [README](../README.md)、[資料管理](../data/README.md) 與對應功能文件。

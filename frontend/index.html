@@ -3,82 +3,107 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>COURTSIDE — 籃球戰術分析</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4v24M7.5 7.5c8 2 15 9 17 17M7.5 24.5c8-2 15-9 17-17"/></svg></span><div><strong>COURTSIDE</strong><span>籃球戰術分析</span></div></div>
-    <div class="top-meta"><span class="stage">軌跡與戰術候選</span><span class="local"><i></i>本機預覽</span></div>
+    <a class="brand" href="/" aria-label="COURTSIDE 首頁"><span class="brand-mark" aria-hidden="true">C<span>•</span></span><strong>COURTSIDE</strong><span class="brand-subtitle">戰術分析工作區</span></a>
+    <div class="top-meta"><span class="local"><i></i>本機資料</span><button id="open-archive" type="button">已儲存報告</button><button id="open-help" type="button" aria-label="開啟操作說明">操作說明 ?</button></div>
   </header>
-  <main>
-    <section class="intro">
-      <div><p class="eyebrow">TRACKING WORKSPACE</p><h1>讓每一次跑位，看得更清楚。</h1><p class="subtitle">從真實追蹤資料，檢視球員位置、移動軌跡與時間變化。</p></div>
-      <div class="clip-picker"><label for="clip-search">搜尋片段</label><input id="clip-search" type="search" placeholder="例如 Q1、event 197、報告" disabled><label for="clip-select">比賽片段</label><select id="clip-select" disabled><option>正在載入片段…</option></select><span id="clip-filter-count" role="status"></span></div>
+  <main class="workbench">
+    <aside class="library" aria-label="比賽與事件片段庫">
+      <div class="library-heading"><p class="eyebrow">GAME & EVENT LIBRARY</p><h1>比賽片段庫</h1><p>選擇比賽，再深入每次配合。</p></div>
+      <div class="library-controls"><label for="game-select">比賽</label><select id="game-select"><option value="all">全部比賽</option></select><label for="clip-search">搜尋事件或戰術</label><input id="clip-search" type="search" placeholder="事件編號、Horns、突破…" disabled><label for="clip-kind">顯示片段</label><select id="clip-kind"><option value="all">全部片段</option><option value="named">疑似戰術片段</option><option value="tactics">掩護分析片段</option><option value="evidence">球員移動數據</option><option value="review">附已儲存報告</option></select><label for="pattern-filter">戰術名稱</label><select id="pattern-filter"><option value="all">全部戰術</option></select><span id="clip-filter-count" role="status"></span><details class="quick-jump"><summary>依名稱快速跳轉</summary><label class="sr-only" for="clip-select">比賽片段</label><select id="clip-select" disabled><option>正在載入片段…</option></select></details></div>
+      <div id="event-list" class="event-list" aria-label="符合條件的事件"></div><button id="more-events" type="button" hidden>顯示更多片段</button>
+      <div class="library-footer"><span class="data-dot"></span> SportVU 2015–16<span>來源事件可能重疊，並非完整進攻回合。</span></div>
+    </aside>
+    <section class="replay-workspace" aria-label="球場回放工作區">
+      <div class="match-bar"><div><p class="eyebrow">MATCH ANALYSIS</p><h2 id="match-title">載入比賽…</h2><p id="match-description">等待資料載入</p></div><a id="clip-download" download hidden>片段 JSON ↓</a></div>
+      <div id="load-status" class="load-status" role="status">正在讀取本機追蹤資料…</div>
+      <section class="court-panel" aria-labelledby="court-heading">
+        <div class="panel-heading"><div><p class="eyebrow">COURT REPLAY</p><h2 id="court-heading">球場回放</h2></div><div class="game-clock"><span id="period-label">—</span><strong id="game-clock">—</strong><small>進攻時鐘 <b id="shot-clock">—</b></small></div></div>
+        <div class="view-toolbar">
+          <div class="legend" id="team-legend"></div><button id="focus-court" class="text-button" aria-pressed="false" type="button">展開球場 ⤢</button>
+          <label class="switch"><input id="show-trails" type="checkbox" checked disabled>顯示軌跡</label>
+          <label class="switch"><input id="show-names" type="checkbox">姓名</label><label class="switch"><input id="flip-y" type="checkbox" disabled>上下翻轉檢視</label>
+        </div>
+        <div class="court-wrap"><canvas id="court" width="1060" height="620" tabindex="0" aria-label="球員與球的來源座標回放；亦可從右側球員名單選取球員"></canvas></div>
+        <div class="court-caption"><span>94 × 50 ft · NBA 參考場地</span><span id="orientation-note">攻擊方向未確認 · 原始球場視角</span></div>
+        <div class="transport">
+          <div class="track-heading"><span id="track-title">事件時間軸</span><span id="track-hint">點選分析階段定位</span></div><div id="analysis-track" aria-label="分析階段時間軸"></div><div class="timeline-labels"><strong id="elapsed">00:00.00</strong><span id="frame-counter">—</span><span id="total-time">—</span></div>
+          <label class="sr-only" for="timeline">播放時間</label><input id="timeline" class="timeline" type="range" min="0" max="1" value="0" step="1" disabled>
+          <div class="transport-controls">
+            <div class="playback-buttons"><button id="reset" class="icon-button" disabled aria-label="回到開頭">↺</button><button id="previous" class="icon-button" disabled aria-label="上一影格">‹</button><button id="play" class="play-button" disabled>▶ 播放</button><button id="next" class="icon-button" disabled aria-label="下一影格">›</button></div>
+            <div class="playback-options"><label>速度 <select id="speed" disabled><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label>軌跡長度 <select id="trail-window" disabled><option value="1000">1 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option><option value="all">完整片段</option></select></label></div>
+          </div>
+        </div>
+      </section>
+      <div class="workspace-footnote"><span>點選球員聚焦軌跡 · 空白鍵播放／暫停</span><span>辨識結果僅供參考，仍需確認</span></div>
     </section>
-    <p id="collection-note" class="research-note" hidden></p>
-    <div id="load-status" class="load-status" role="status">正在讀取本機追蹤資料…</div>
-    <section class="summary" aria-label="片段摘要">
-      <div class="match-summary"><span class="summary-label">目前片段</span><h2 id="match-title">—</h2><p id="match-description">等待資料載入</p></div>
-      <div class="metric"><span class="summary-label">片段長度</span><strong id="duration-stat">—</strong><span>依實際 timestamp</span></div>
-      <div class="metric"><span class="summary-label">來源影格</span><strong id="frames-stat">—</strong><span id="players-stat">—</span></div>
-      <div class="metric quality-metric"><span class="summary-label">資料品質</span><strong id="warnings-stat">—</strong><span>警告皆保留供檢視</span></div>
-    </section>
+    <aside class="inspector" aria-label="分析與球員資訊">
+      <div class="inspector-tabs" role="tablist" aria-label="檢視內容"><button id="tab-analysis" role="tab" aria-controls="inspector-analysis" aria-selected="true" tabindex="0" data-tab="analysis">戰術分析</button><button id="tab-players" role="tab" aria-controls="inspector-players" aria-selected="false" tabindex="-1" data-tab="players">球員</button><button id="tab-quality" role="tab" aria-controls="inspector-quality" aria-selected="false" tabindex="-1" data-tab="quality">資料</button></div>
+      <div class="inspector-scroll">
+        <section id="inspector-analysis" role="tabpanel" aria-labelledby="tab-analysis"><div class="analysis-picker"><label for="analysis-kind">分析項目</label><select id="analysis-kind"><option value="named">戰術辨識</option><option value="tactics">持球掩護配合</option><option value="evidence">移動數據</option><option value="research">研究者動作標註</option></select></div><div id="analysis-empty" class="empty-state" hidden><span>◇</span><h3>此片段尚無分析結果</h3><p>仍可回放全部球員位置。從左側選擇有分析的片段，查看對應階段與量測。</p></div>
     <section id="named-play-panel" class="llm-panel" aria-labelledby="named-play-heading" hidden>
-      <div class="research-heading"><div><p class="eyebrow">S2 · NAMED TEMPORAL PATTERNS</p><h2 id="named-play-heading">整套戰術辨識原型</h2></div><a id="named-play-download" download hidden>下載辨識依據 JSON ↓</a></div>
+      <div class="research-heading"><div><p class="eyebrow">TACTICAL PATTERNS</p><h2 id="named-play-heading">戰術辨識</h2></div><a id="named-play-download" download hidden>下載辨識依據 JSON ↓</a></div>
       <p id="named-play-note" class="research-note" role="status"></p>
       <div id="named-play-content" hidden>
-        <div class="tactics-toolbar"><label>辨識候選 <select id="named-play-select"></select></label><label class="switch"><input id="show-named-play" type="checkbox" checked>顯示五人配合角色</label></div>
+        <div class="tactics-toolbar"><label>選擇辨識結果 <select id="named-play-select"></select></label><label class="switch"><input id="show-named-play" type="checkbox" checked>顯示五人配合角色</label></div>
         <p id="named-play-name" class="llm-summary"></p>
-        <p id="named-play-basis" class="research-note"></p>
-        <div id="named-play-roles" class="research-runs"></div>
-        <div id="named-play-stages" class="research-runs" aria-label="具名戰術配合順序"></div>
+        <div class="named-llm-actions"><button id="open-named-llm" type="button" disabled>戰術解讀與提問</button><span id="named-llm-badge" role="status">尚無分析資料</span></div>
+        <div id="named-play-stages" class="research-runs" aria-label="戰術配合順序"></div>
         <p id="named-play-current" class="research-hint"></p>
         <div id="named-play-metrics" class="evidence-metrics"></div>
-        <ul id="named-play-limits" class="named-play-limits"></ul>
+        <p class="section-label">五人配合角色 · 點選聚焦</p><div id="named-play-roles" class="research-runs"></div>
+        <details class="detail-disclosure"><summary>為什麼判斷為這個戰術？</summary><p id="named-play-basis" class="research-note"></p></details>
+        <details class="detail-disclosure"><summary>目前無法確認的事</summary><ul id="named-play-limits" class="named-play-limits"></ul></details>
       </div>
-      <details class="tactics-rules"><summary>支援的戰術與辨識範圍</summary><div id="named-play-definitions"></div><p>以多人站位及後續動作順序辨識，未訓練模型、不呼叫 API。規則門檻為工程設定，未校準戰術準確率。Horns 為起手式家族，Elevator 為動作鏈；兩者可能共存。</p><p>攻擊方向由兩側籃框假設檢查，尚未確認；此版不判斷實際接觸、成功率或最佳決策。未命中時保留無法判定。</p><a href="https://www.coachesclipboard.net/BasketballHornsPlays.html" target="_blank" rel="noopener noreferrer">Horns 起手式與 Elevator 範例 ↗</a><p><a href="https://assets.fiba.basketball/image/upload/v1727441380/documents-corporate-regional-offices-europe-programs-fiba-europe-coaching-certificate-fiba-europe-basketball-terminology.pdf" target="_blank" rel="noopener noreferrer">FIBA 術語：Floppy 與 Elevator ↗</a></p></details>
-    </section>
-    <section id="research-panel" class="research-panel" aria-labelledby="research-heading">
-      <div class="research-heading"><div><p class="eyebrow">RESEARCH ANNOTATIONS</p><h2 id="research-heading">研究動作註解</h2></div><label class="switch"><input id="show-annotations" type="checkbox" checked disabled>顯示球員標籤</label></div>
-      <p id="research-note" class="research-note">此片段沒有外部研究註解。</p>
+      <details class="tactics-rules"><summary>支援的戰術與辨識範圍</summary><div id="named-play-definitions"></div><p>系統依球員站位和移動順序找出可能的戰術，尚未與教練標註逐一比對。局部配合不能代表整套進攻體系；攻擊方向、是否發生掩護接觸及球員意圖仍需確認。</p><p>沒有辨識結果，不代表片段中沒有戰術。下方列出這批資料使用的辨識條件與參考資料。</p></details>
+    </section>    <section id="tactics-panel" class="llm-panel tactics-panel" aria-labelledby="tactics-heading" hidden>
+      <div class="research-heading"><div><p class="eyebrow">SCREEN RELATIONSHIPS</p><h2 id="tactics-heading">持球掩護配合</h2></div><a id="tactics-download" hidden download>下載戰術證據 JSON ↓</a></div>
+      <p id="tactics-note" class="research-note" role="status"></p>
+      <div id="tactics-content" hidden>
+        <div class="tactics-toolbar"><label>選擇疑似掩護 <select id="tactics-select"></select></label><label class="switch"><input id="show-tactics" type="checkbox" checked>顯示四人角色與配對參考</label></div>
+        <div id="tactics-roles" class="research-runs"></div>
+        <div id="tactics-phases" class="research-runs" aria-label="戰術階段跳轉"></div>
+        <p id="tactics-current" class="research-note" aria-live="polite"></p>
+        <div id="tactics-metrics" class="evidence-metrics"></div>
+        <details class="detail-disclosure"><summary>判斷依據與防守觀察</summary><div class="llm-sections"><section class="llm-section"><h3>判斷依據</h3><p id="tactics-facts"></p><div id="tactics-jumps" class="research-runs"></div></section><section class="llm-section"><h3>防守關係觀察</h3><p id="tactics-defense"></p><p id="tactics-pairings"></p></section><section class="llm-section"><h3>建議核對的地方</h3><p id="tactics-suggestion"></p><p class="research-hint">本區為程式規則產生的說明，尚非 LLM 回應或已驗證的教練建議。</p></section><section class="llm-section"><h3>目前無法確認的事</h3><p>角色、掩護及防守反應均是待驗證候選。虛線是前／後時窗的幾何配對參考，並非已確認盯防。</p><p>未確認攻擊方向與身體接觸；本版保留順下／外彈、沉退及擠過／繞下為未知。</p></section></div></details>
+        <details class="tactics-rules"><summary>查看原型規則與參數（未訓練、未驗證準確率）</summary><p>持球候選來自前段球距離投票；防守配對最小化五對球員的時窗平均總距離。投票占比不是戰術信心分數。參數為工程原型設定，尚未用戰術標註校準。</p><pre id="tactics-rules"></pre><a href="https://websites.umich.edu/wiensj/papers/SSAC2016.pdf" target="_blank" rel="noopener noreferrer">四人擋拆分析的研究背景 ↗</a></details>
+      </div>
+    </section>    <section id="evidence-panel" class="evidence-panel" aria-labelledby="evidence-heading">
+      <div class="research-heading"><div><p class="eyebrow">MOVEMENT METRICS</p><h2 id="evidence-heading">球員移動數據</h2></div><a id="evidence-download" hidden download>下載分析 JSON ↓</a></div>
+      <p id="evidence-note" class="research-note">此片段尚無球員移動分析。</p>
+      <div id="evidence-content" hidden>
+        <div id="evidence-options" class="research-runs" aria-label="選擇動作分析"></div>
+        <p id="evidence-description" class="evidence-description"></p>
+        <div class="evidence-metrics"><div><span>有效路徑長度</span><strong id="evidence-distance">—</strong></div><div><span>有效時段平均速度</span><strong id="evidence-speed">—</strong></div><div><span>影格間最高速度</span><strong id="evidence-peak">—</strong></div><div><span>來源方向累積轉角</span><strong id="evidence-turn">—</strong></div></div>
+        <figure class="speed-figure"><figcaption>移動速度 <span>ft/s · 點選曲線定位影格</span></figcaption><div id="speed-chart"></div></figure><div id="evidence-spatial" class="evidence-spatial"></div>
+        <p id="evidence-quality" class="research-note"></p>
+        <div id="evidence-jumps" class="research-runs" aria-label="跳到數值的來源影格"></div>
+        <p class="research-hint">速度依實際時間差計算，原始座標未平滑；距離統計為有效影格平均。最近對手不代表盯防者或防守壓力，數值不直接判定動作品質。</p>
+      </div>
+    </section>    <section id="research-panel" class="research-panel" aria-labelledby="research-heading">
+      <div class="research-heading"><div><p class="eyebrow">RESEARCH ANNOTATIONS</p><h2 id="research-heading">研究者動作標註</h2></div><label class="switch"><input id="show-annotations" type="checkbox" checked disabled>顯示球員標籤</label></div>
+      <p id="research-note" class="research-note">此片段沒有研究者動作標註。</p>
       <div id="research-content" hidden>
         <div class="research-current"><span>目前研究事件 <strong id="research-event">—</strong></span><span>研究標記持球者 <strong id="research-handler">—</strong></span><span id="research-actions">—</span></div>
         <div class="research-navigation"><button id="research-start" class="text-button" type="button">跳到標註開始</button><span id="research-range"></span><a href="https://doi.org/10.1371/journal.pone.0281467.s031" target="_blank" rel="noopener noreferrer">Supola 等人（2023）· S1 附檔 ↗</a></div>
         <p class="research-hint">點選下方標籤可跳到對應影格；橘色外框表示突破、藍色外框表示空切。標籤僅在研究覆蓋的影格顯示。</p>
         <div id="research-runs" class="research-runs" aria-label="研究動作與事件時間索引"></div>
       </div>
-    </section>
-    <section id="evidence-panel" class="evidence-panel" aria-labelledby="evidence-heading">
-      <div class="research-heading"><div><p class="eyebrow">S2 · MEASUREMENT EVIDENCE</p><h2 id="evidence-heading">動作量化證據</h2></div><a id="evidence-download" hidden download>下載分析 JSON ↓</a></div>
-      <p id="evidence-note" class="research-note">此片段尚無 S2 分析證據。</p>
-      <div id="evidence-content" hidden>
-        <div id="evidence-options" class="research-runs" aria-label="選擇動作分析"></div>
-        <p id="evidence-description" class="evidence-description"></p>
-        <div class="evidence-metrics"><div><span>有效路徑長度</span><strong id="evidence-distance">—</strong></div><div><span>有效時段平均速度</span><strong id="evidence-speed">—</strong></div><div><span>影格間最高速度</span><strong id="evidence-peak">—</strong></div><div><span>來源方向累積轉角</span><strong id="evidence-turn">—</strong></div></div>
-        <div id="evidence-spatial" class="evidence-spatial"></div>
-        <p id="evidence-quality" class="research-note"></p>
-        <div id="evidence-jumps" class="research-runs" aria-label="跳到數值的來源影格"></div>
-        <p class="research-hint">速度依實際時間差計算，原始座標未平滑；距離統計為有效影格平均。最近對手不代表盯防者或防守壓力，數值不直接判定動作品質。</p>
+    </section></section>
+        <section id="inspector-players" role="tabpanel" aria-labelledby="tab-players" hidden><div id="selected-player" class="selected-player">點選球場或名單中的球員，聚焦移動軌跡。</div>        <section class="roster-panel" aria-labelledby="roster-heading"><div class="panel-heading compact"><div><p class="eyebrow">ON THE COURT</p><h2 id="roster-heading">場上球員</h2></div><button id="clear-selection" class="text-button" disabled>全部球員</button></div><p class="roster-hint">選取球員，聚焦他的移動軌跡。</p><div id="roster"></div><div class="ball-info"><span class="ball-dot"></span><strong>籃球</strong><span id="ball-info">—</span></div></section>
+</section>
+        <section id="inspector-quality" role="tabpanel" aria-labelledby="tab-quality" hidden><div class="data-summary"><p class="eyebrow">SOURCE DATA</p><h2>片段資料</h2><dl><div><dt>片段長度</dt><dd id="duration-stat">—</dd></div><div><dt>來源影格</dt><dd id="frames-stat">—</dd></div><div><dt>品質警告</dt><dd id="warnings-stat">—</dd></div></dl><p id="players-stat">—</p><p>來源座標與時間戳記原樣回放；未插值。球場為 NBA 尺寸參考，攻擊方向未確認。</p></div><section class="quality-panel"><div class="quality-title"><h2>資料觀測</h2><span id="current-quality" class="quality-chip">—</span></div><p id="quality-description">資料品質資訊將在載入後顯示。</p><details id="quality-details"><summary id="quality-summary">查看警告紀錄</summary><div id="warning-list"></div></details></section><details class="collection-details"><summary>目前資料與分析涵蓋範圍</summary><p id="collection-note" hidden></p><p>資料集授權仍待確認，目前僅供本機檢視。</p></details></section>
       </div>
-    </section>
-    <section id="tactics-panel" class="llm-panel tactics-panel" aria-labelledby="tactics-heading" hidden>
-      <div class="research-heading"><div><p class="eyebrow">S2 · MULTI-PLAYER TACTICAL PROTOTYPE</p><h2 id="tactics-heading">多人戰術候選</h2></div><a id="tactics-download" hidden download>下載戰術證據 JSON ↓</a></div>
-      <p id="tactics-note" class="research-note" role="status"></p>
-      <div id="tactics-content" hidden>
-        <div class="tactics-toolbar"><label>選擇候選 <select id="tactics-select"></select></label><label class="switch"><input id="show-tactics" type="checkbox" checked>顯示四人角色與配對參考</label></div>
-        <div id="tactics-roles" class="research-runs"></div>
-        <div id="tactics-phases" class="research-runs" aria-label="戰術階段跳轉"></div>
-        <p id="tactics-current" class="research-note" aria-live="polite"></p>
-        <div id="tactics-metrics" class="evidence-metrics"></div>
-        <div class="llm-sections"><section class="llm-section"><h3>候選依據</h3><p id="tactics-facts"></p><div id="tactics-jumps" class="research-runs"></div></section><section class="llm-section"><h3>防守關係觀察</h3><p id="tactics-defense"></p><p id="tactics-pairings"></p></section><section class="llm-section"><h3>規則式檢查建議</h3><p id="tactics-suggestion"></p><p class="research-hint">本區為程式規則產生的說明，尚非 LLM 回應或已驗證的教練建議。</p></section><section class="llm-section"><h3>目前判斷邊界</h3><p>角色、掩護及防守反應均是待驗證候選。虛線是前／後時窗的幾何配對參考，並非已確認盯防。</p><p>未確認攻擊方向與身體接觸；本版保留順下／外彈、沉退及擠過／繞下為未知。</p></section></div>
-        <details class="tactics-rules"><summary>查看原型規則與參數（未訓練、未驗證準確率）</summary><p>持球候選來自前段球距離投票；防守配對最小化五對球員的時窗平均總距離。投票占比不是戰術信心分數。參數為工程原型設定，尚未用戰術標註校準。</p><pre id="tactics-rules"></pre><a href="https://websites.umich.edu/wiensj/papers/SSAC2016.pdf" target="_blank" rel="noopener noreferrer">四人擋拆分析的研究背景 ↗</a></details>
-      </div>
-    </section>
-    <section id="tactical-review-panel" class="llm-panel" aria-labelledby="tactical-review-heading" hidden>
-      <div class="research-heading"><div><p class="eyebrow">S3 · SAVED CONVERSATION LLM REVIEW</p><h2 id="tactical-review-heading">LLM 戰術解讀</h2></div><a id="tactical-review-download" download hidden>下載解讀 JSON ↓</a></div>
+    </aside>
+  </main>
+  <dialog id="archive-dialog" aria-labelledby="archive-title"><div class="dialog-heading"><div><p class="eyebrow">SAVED REPORTS</p><h2 id="archive-title">本片段的已儲存報告</h2></div><button id="close-archive" type="button" aria-label="關閉報告">✕</button></div><p class="archive-note">這裡保留專案既有的報告與選用服務。已儲存報告不會隨播放重新產生；觀察與戰術建議仍須區分。</p><p id="archive-empty" hidden>此片段沒有已儲存報告。</p>    <section id="tactical-review-panel" class="llm-panel" aria-labelledby="tactical-review-heading" hidden>
+      <div class="research-heading"><div><p class="eyebrow">S3 · SAVED CONVERSATION LLM REVIEW</p><h2 id="tactical-review-heading">已儲存的戰術解讀</h2></div><a id="tactical-review-download" download hidden>下載解讀 JSON ↓</a></div>
       <p id="tactical-review-status" class="research-note" role="status"></p>
       <div id="tactical-review-content" hidden>
         <p id="tactical-review-assessment" class="tactical-assessment"></p>
@@ -88,8 +113,7 @@
         <details class="tactics-rules"><summary>分析範圍與戰術知識依據</summary><p>輸入包含關鍵影格的全部球員與球位置、四人角色軌跡、其他隊友位置、原型量測及判讀規則。短視窗並非完整進攻回合；未使用影像、身體接觸或人工戰術真值。</p><div id="tactical-knowledge"></div><a id="tactical-packet-download" download>下載本片段證據包 JSON ↓</a></details>
         <p id="tactical-review-meta" class="research-hint"></p>
       </div>
-    </section>
-    <section id="saved-review-panel" class="llm-panel saved-review-panel" aria-labelledby="saved-review-heading">
+    </section>    <section id="saved-review-panel" class="llm-panel saved-review-panel" aria-labelledby="saved-review-heading">
       <div class="research-heading"><div><p class="eyebrow">S3 · SAVED LOCAL REVIEW</p><h2 id="saved-review-heading">本機戰術分析報告</h2></div><a id="saved-review-download" hidden download>下載報告 JSON ↓</a></div>
       <p id="saved-review-status" class="research-note" role="status">正在載入本機報告…</p>
       <div id="saved-review-content" hidden>
@@ -97,8 +121,7 @@
         <div id="saved-review-sections" class="llm-sections"></div>
         <p id="saved-review-meta" class="research-hint"></p>
       </div>
-    </section>
-    <details class="cloud-review"><summary>選用：OpenAI 即時分析（需要 Key，可能計費）</summary>
+    </section>    <details class="cloud-review"><summary>選用：OpenAI 即時分析（需要 Key，可能計費）</summary>
     <section class="llm-panel" aria-labelledby="llm-heading">
       <div class="research-heading"><div><p class="eyebrow">OPTIONAL · OPENAI API</p><h2 id="llm-heading">LLM 即時片段判讀</h2></div><button id="llm-analyze" class="play-button" type="button" disabled>分析此片段</button></div>
       <div class="llm-toolbar"><span id="llm-config">正在讀取後端設定…</span><button id="llm-refresh" class="text-button" type="button">重新檢查設定</button><a id="llm-input" hidden target="_blank" rel="noopener noreferrer">查看將送出的證據摘要 ↗</a></div>
@@ -111,31 +134,20 @@
       </div>
     </section>
     </details>
-    <div class="workspace">
-      <section class="court-panel" aria-labelledby="court-heading">
-        <div class="panel-heading"><div><p class="eyebrow">COURT REPLAY</p><h2 id="court-heading">球場回放</h2></div><div class="game-clock"><span id="period-label">—</span><strong id="game-clock">—</strong><small>進攻時鐘 <b id="shot-clock">—</b></small></div></div>
-        <div class="view-toolbar">
-          <div class="legend" id="team-legend"></div>
-          <label class="switch"><input id="show-trails" type="checkbox" checked disabled>顯示軌跡</label>
-          <label class="switch"><input id="flip-y" type="checkbox" disabled>上下翻轉檢視</label>
-        </div>
-        <div class="court-wrap"><canvas id="court" width="1060" height="620" tabindex="0" aria-label="球員與球的來源座標回放；亦可從右側球員名單選取球員"></canvas></div>
-        <div class="court-caption"><span>94 × 50 ft · NBA 參考場地</span><span id="orientation-note">來源方向未確認 · y 向下檢視</span></div>
-        <div class="transport">
-          <div class="timeline-labels"><strong id="elapsed">00:00.00</strong><span id="frame-counter">—</span><span id="total-time">—</span></div>
-          <label class="sr-only" for="timeline">播放時間</label><input id="timeline" class="timeline" type="range" min="0" max="1" value="0" step="1" disabled>
-          <div class="transport-controls">
-            <div class="playback-buttons"><button id="reset" class="icon-button" disabled aria-label="回到開頭">↺</button><button id="previous" class="icon-button" disabled aria-label="上一影格">‹</button><button id="play" class="play-button" disabled>▶ 播放</button><button id="next" class="icon-button" disabled aria-label="下一影格">›</button></div>
-            <div class="playback-options"><label>速度 <select id="speed" disabled><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label>軌跡長度 <select id="trail-window" disabled><option value="1000">1 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option><option value="all">完整片段</option></select></label></div>
-          </div>
-        </div>
-      </section>
-      <aside class="sidebar">
-        <section class="roster-panel" aria-labelledby="roster-heading"><div class="panel-heading compact"><div><p class="eyebrow">ON THE COURT</p><h2 id="roster-heading">場上球員</h2></div><button id="clear-selection" class="text-button" disabled>全部球員</button></div><p class="roster-hint">選取球員，聚焦他的移動軌跡。</p><div id="roster"></div><div class="ball-info"><span class="ball-dot"></span><strong>籃球</strong><span id="ball-info">—</span></div></section>
-        <section class="quality-panel"><div class="quality-title"><h2>資料觀測</h2><span id="current-quality" class="quality-chip">—</span></div><p id="quality-description">資料品質資訊將在載入後顯示。</p><details id="quality-details"><summary id="quality-summary">查看警告紀錄</summary><div id="warning-list"></div></details></section>
-      </aside>
-    </div>
-    <footer><span>SportVU 2015–16 · MM 課程專案</span><span>僅供本機技術驗證 · 授權待確認 · 未插值或推斷攻守角色</span></footer>
-  </main>
+</dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">開始分析一次配合</h2><button id="close-help" type="button" aria-label="關閉說明">✕</button></div><ol class="help-steps"><li><strong>選擇片段</strong><p>先選比賽，再用戰術或事件編號篩選。第一次可選「疑似戰術片段」。</p></li><li><strong>觀察球場</strong><p>播放、逐格查看，點選球員聚焦。藍色與橘色區分兩隊；標記數字為球衣背號。</p></li><li><strong>核對分析</strong><p>切換右側分析項目，點選角色、階段或時間軸，回到對應來源影格。P1–P5 與 H／S 等是系統推測的球員角色。</p></li></ol><p>空白鍵：播放／暫停（球場取得焦點時）<br>左右方向鍵：逐格（球場取得焦點時）<br>Esc：關閉對話框／離開展開球場</p><p class="research-hint">戰術辨識結果尚未與教練標註逐一比對；沒有結果不表示沒有戰術。各分析區都可展開查看判斷條件與限制。</p></dialog>
+  <dialog id="named-llm-dialog" aria-labelledby="named-llm-title">
+    <div class="dialog-heading"><div><p class="eyebrow">TACTICAL REVIEW</p><h2 id="named-llm-title">戰術解讀與提問</h2></div><button id="close-named-llm" type="button" aria-label="關閉戰術解讀">✕</button></div>
+    <div class="named-dialog-tabs" role="tablist" aria-label="戰術解讀內容"><button id="named-tab-review" type="button" role="tab" aria-controls="named-review-view" aria-selected="true">已儲存解讀</button><button id="named-tab-input" type="button" role="tab" aria-controls="named-input-view" aria-selected="false" tabindex="-1">我的戰術想法</button></div>
+    <section id="named-review-view" role="tabpanel" aria-labelledby="named-tab-review">
+      <p id="named-review-empty" class="review-empty"></p><div id="named-review-content" hidden><p id="named-review-assessment" class="tactical-assessment"></p><p id="named-review-summary" class="llm-summary"></p><p id="named-review-origin" class="research-note"></p><div id="named-review-sections" class="named-review-grid"></div><details class="detail-disclosure"><summary>這份解讀的限制</summary><ul id="named-review-limits"></ul></details></div>
+    </section>
+    <section id="named-input-view" role="tabpanel" aria-labelledby="named-tab-input" hidden>
+      <p class="named-input-note">輸入你的戰術想法，將與這段配合的球員位置和移動資料一起整理。複製後貼到你使用的 LLM；本頁不會自動送出或呼叫 API。</p>
+      <label for="named-question">你的戰術想法或問題（選填）</label><textarea id="named-question" maxlength="2000" rows="3" placeholder="例如：如果讓弱側球員提早接應，需要先確認哪些條件？"></textarea>
+      <div class="named-export-actions"><button id="copy-named-prompt" type="button">複製分析資料與問題</button><a id="download-named-prompt" download hidden>下載提示詞 TXT</a><a id="download-named-packet" download hidden>下載分析資料 JSON</a></div><p id="named-input-size" class="research-note"></p><p id="named-copy-status" role="status"></p>
+      <details id="named-prompt-details" class="detail-disclosure"><summary>檢視完整 LLM 輸入</summary><label class="sr-only" for="named-prompt">完整分析資料與問題</label><textarea id="named-prompt" readonly rows="12"></textarea></details>
+    </section>
+  </dialog>
 </body>
 </html>

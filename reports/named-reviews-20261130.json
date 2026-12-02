@@ -1,0 +1,419 @@
+{
+  "schema_version": "1.0.0",
+  "provenance": {
+    "author": "Codex",
+    "method": "conversation_llm_review",
+    "authored_date": "2026-11-30",
+    "api_called": false,
+    "semantic_accuracy_verified": false
+  },
+  "reviews": [
+    {
+      "candidate_id": "0021500035-e200-s001-play-001",
+      "packet_fingerprint": "02dfc75173b9c11fa3abe20f14c7f6bf797b2cd9e9c140dea7a12097e937a8b4",
+      "assessment": "supported_candidate",
+      "summary": "起始位置與高位接應線索和 Horns 起手式相容。這段證據支持保留局部候選，尚未呈現完整後續戰術。",
+      "observations": [
+        {
+          "text": "Douglas 位於外圍中央，Anderson 與 Ajinca 分居高位兩側，Babbitt 與 Gordon 分處兩個底角區域。",
+          "frames": [
+            300
+          ],
+          "measurements": []
+        },
+        {
+          "text": "Anderson 向球側外移，球逐漸靠近他；另一高位與底角仍保留空間。這是接應線索，不能把單張影格當成精確接球瞬間。",
+          "frames": [
+            335,
+            345
+          ],
+          "measurements": [
+            "entry_separation"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "雙高位與雙底角的配置，加上後續靠近 Anderson 的球路，符合 Horns 高位接應起手式的部分條件。此處沒有順下、手遞手或出手的完整後續證據。",
+          "frames": [
+            300,
+            335,
+            345
+          ],
+          "measurements": []
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "Barnes 在 Anderson 接應區域附近，Curry 也接近 Douglas 的移動區域。座標不足以確認盯防責任、壓迫程度或是否換防。",
+          "frames": [
+            335,
+            345
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "可先比較 Anderson 接球後的朝向與後續傳球路線，再討論高低位配合；目前視窗不足以選出最佳後續戰術。",
+          "frames": [
+            335,
+            345
+          ],
+          "measurements": [],
+          "condition": "若影片或額外事件確認 Anderson 已接球，且底角空間與另一高位位置仍可用"
+        }
+      ],
+      "limitations": [
+        "攻擊方向與球權時點仍是推估。",
+        "沒有影片與接觸資訊，不能確認防守責任。",
+        "只支持起手式候選，不證明完整 Horns 變化或執行成功。"
+      ]
+    },
+    {
+      "candidate_id": "0021500035-e89-s001-play-001",
+      "packet_fingerprint": "92ce332f6e96eaa59f950a841b72ee7dcec3e64cbd5dc4ea297bb6b5e407c58c",
+      "assessment": "supported_candidate",
+      "summary": "Douglas 先沿底線繞出，再與 Cunningham 出現近距離接應線索，和 Chicago 動作鏈相容。手遞手方式及掩護角度仍須核對。",
+      "observations": [
+        {
+          "text": "Douglas 從底線一側移向另一側，Asik 在繞出段與他靠近；之後 Douglas 向外離開該區域。",
+          "frames": [
+            333,
+            420,
+            494
+          ],
+          "measurements": [
+            "screen_gap"
+          ]
+        },
+        {
+          "text": "球的接近對象由 Cunningham 轉向 Douglas，交接附近兩人接近；這只支持球路與位置的交接線索。",
+          "frames": [
+            333,
+            494
+          ],
+          "measurements": [
+            "handoff_gap"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "先繞出、後近距離接應的順序可保留 Chicago 候選。同樣的平面位置也可能來自短傳，尚不能確認真正手遞手或掩護接觸。",
+          "frames": [
+            420,
+            494
+          ],
+          "measurements": [
+            "screen_gap",
+            "handoff_gap"
+          ]
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "Iguodala 在 Douglas 的繞出與末段區域附近，Livingston 在交接前接近 Cunningham 所在區域。不能因此指定跟防者或判定防守是否交換。",
+          "frames": [
+            420,
+            494
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "可比較 Cunningham 的交接位置與 Douglas 離開 Asik 後的接應時點，檢查路線是否連續，以及接應者是否需要等待。",
+          "frames": [
+            420,
+            494
+          ],
+          "measurements": [
+            "handoff_gap"
+          ],
+          "condition": "若影片確認 Douglas 確實使用掩護，且交接通道沒有被其他球員封阻"
+        }
+      ],
+      "limitations": [
+        "近距離球權轉移不等同已確認手遞手。",
+        "缺少身體朝向與接觸，無法確認掩護成立。",
+        "未觀察完整終結結果，不評估成功率或最佳選擇。"
+      ]
+    },
+    {
+      "candidate_id": "0021500098-e54-s001-play-001",
+      "packet_fingerprint": "1e4ca92f89d6de6739274798b09c1839c54d32bc115ce5207a35706166d3260d",
+      "assessment": "supported_candidate",
+      "summary": "Caldwell-Pope 從近籃位置選擇 Drummond 所在側繞出，之後出現外側接應線索，與 Floppy 的單側選擇配合相容。",
+      "observations": [
+        {
+          "text": "Jackson 位於外圍，Caldwell-Pope 從近籃區域移向 Drummond 所在側；Morris 與 Ilyasova 位於另一側的配置區域。",
+          "frames": [
+            259,
+            284
+          ],
+          "measurements": []
+        },
+        {
+          "text": "Caldwell-Pope 在繞出段接近 Drummond，接續向外移動，末段球靠近他的接應區域。",
+          "frames": [
+            284,
+            302
+          ],
+          "measurements": [
+            "screen_separation",
+            "receiver_motion"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "起始兩側配置與接應者選定一側、繞出再接應的順序，支持保留 Floppy 候選。球員中心座標接近不能證明實際碰撞或合法掩護。",
+          "frames": [
+            259,
+            284,
+            302
+          ],
+          "measurements": [
+            "screen_separation"
+          ]
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "McCollum 在接應者繞出與末段的區域附近，位置變化可供逐格觀察；尚不能判斷他是否被掩護阻擋、採取哪種繞掩護方式或是否跟防成功。",
+          "frames": [
+            284,
+            302
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "可檢查 Jackson 的傳球時點是否和 Caldwell-Pope 離開 Drummond 的時機銜接，並同步觀察附近對手的路線。",
+          "frames": [
+            284,
+            302
+          ],
+          "measurements": [
+            "receiver_motion"
+          ],
+          "condition": "若回放確認這是預定的繞出接應，且接應者與持球者之間有可用傳球通道"
+        }
+      ],
+      "limitations": [
+        "接球與控球僅依球距離推估。",
+        "無法從中心座標確認掩護接觸、角度及防守者意圖。",
+        "只觀察所選側的局部配合，沒有驗證完整回合與效果。"
+      ]
+    },
+    {
+      "candidate_id": "0021500355-e24-s002-play-001",
+      "packet_fingerprint": "7d882e95d04e7a20804ad1a89cad6f076e170aa2298c00a9a88ecef6d25e6167",
+      "assessment": "supported_candidate",
+      "summary": "Ross 的底線移動與 DeRozan 先參與低位掩護、再使用 Biyombo 附近的下掩護外移接應，支持保留 Flex 的局部動作鏈候選。",
+      "observations": [
+        {
+          "text": "Ross 沿底線從一側向另一側移動，初段靠近 DeRozan 的低位位置。",
+          "frames": [
+            369,
+            403,
+            474
+          ],
+          "measurements": [
+            "cross_gap"
+          ]
+        },
+        {
+          "text": "DeRozan 離開原低位區域，後續與 Biyombo 接近，再向外移至球的接應區域。角色順序具有先掩護、後接受另一掩護的線索。",
+          "frames": [
+            403,
+            456,
+            474
+          ],
+          "measurements": [
+            "down_gap"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "這段順序與 Flex 的底線橫切接續 screen-the-screener 配合相容。仍須核對 Ross 是否實際使用掩護，以及 Biyombo 的位置是否具有掩護意圖。",
+          "frames": [
+            403,
+            456,
+            474
+          ],
+          "measurements": [
+            "cross_gap",
+            "down_gap"
+          ]
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "Covington 在 DeRozan 初始區域附近，末段兩人的相對位置已改變。這可用來回查跟隨路線，但不足以認定換防、追防失敗或空檔。",
+          "frames": [
+            369,
+            474
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "可把 Lowry 傳向 DeRozan 的時點，與 DeRozan 離開後續掩護的位置逐格對照，先檢查接應路線與弱側球員是否互相阻擋。",
+          "frames": [
+            456,
+            474
+          ],
+          "measurements": [
+            "down_gap"
+          ],
+          "condition": "若影片確認 Ross 的底線切入牽動防守，而且 DeRozan 的接應路線確實可用"
+        }
+      ],
+      "limitations": [
+        "此處是 Flex 相容的局部鏈，不代表整場採用 Flex 體系。",
+        "掩護成立與球權時點均未由影片驗證。",
+        "沒有後續投籃或得分資料，不宣稱執行品質與效果。"
+      ]
+    },
+    {
+      "candidate_id": "0021500162-e435-s001-play-001",
+      "packet_fingerprint": "a0b6111e51c3ab15b5752d9da619fa17a9abe4147b578c19d94c8378ce521607",
+      "assessment": "insufficient_evidence",
+      "summary": "可觀察到傳球後移動、隊友補位及再次傳導，但短視窗不足以確認 Motion 進攻體系或球員是否依防守閱讀作決策。",
+      "observations": [
+        {
+          "text": "Afflalo 離開原外圍位置向另一側移動，Anthony 接續成為球接近的對象；Galloway 從另一側移向 Afflalo 原先的外圍區域。",
+          "frames": [
+            358,
+            425,
+            493
+          ],
+          "measurements": [
+            "first_cut"
+          ]
+        },
+        {
+          "text": "球後續靠近 Galloway，Anthony 在這之後繼續移動。這能支持連續傳導與補位線索，但單段位移不證明預定切入意圖。",
+          "frames": [
+            493,
+            513
+          ],
+          "measurements": [
+            "second_cut"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "可以保留傳切補位片段作為檢視索引，無法由這些位置判定球員正在執行一套 Motion 規則；臨時換位或其他戰術也可能產生相似軌跡。",
+          "frames": [
+            358,
+            425,
+            493,
+            513
+          ],
+          "measurements": []
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "Lin 與 Galloway 在末段位於相近的外圍區域，Batum 也出現在 Anthony 的移動區域附近。補位並不直接等於空檔，亦不能據此指定防守責任。",
+          "frames": [
+            425,
+            513
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "可逐段檢查 Afflalo 離開外圍、Galloway 補位與 Anthony 後續移動，確認是否維持可用傳球通道與隊友間距。",
+          "frames": [
+            425,
+            493,
+            513
+          ],
+          "measurements": [
+            "first_cut",
+            "second_cut"
+          ],
+          "condition": "若影片或戰術指令確認這是預定的傳切補位配合，而非臨時換位"
+        }
+      ],
+      "limitations": [
+        "Motion 是進攻原則與體系，這個片段不足以確認整體規則。",
+        "位置移動無法證實閱讀防守或切入意圖。",
+        "未確認出手結果、空檔程度與調整方案的實際效益。"
+      ]
+    },
+    {
+      "candidate_id": "0021500475-e289-s001-play-001",
+      "packet_fingerprint": "67085c4a80d86b95809b6503032f0ad7a9a960014c3b0323c462dcee72816427",
+      "assessment": "insufficient_evidence",
+      "summary": "起始有強側三角站位與轉向底角的球路線索，但末段球員已明顯換位，證據不足以確認連續的三角進攻配合。",
+      "observations": [
+        {
+          "text": "Fournier、Napier 與 Frye 起始位於同側的外圍、底角及近籃區域，Vucevic 與 Harris 在另一側，呈現三角幾何配置。",
+          "frames": [
+            163
+          ],
+          "measurements": [
+            "wing_corner"
+          ]
+        },
+        {
+          "text": "Napier 接近底角球路之後向外移動；末段 Napier 已離開底角，Frye 由原先近籃區域外移，Fournier 也轉到另一側。",
+          "frames": [
+            185,
+            348
+          ],
+          "measurements": [
+            "corner_post"
+          ]
+        }
+      ],
+      "interpretations": [
+        {
+          "text": "初始站位與第一次球路轉移支持三角配置線索，但最後接球前站位已改變，不能直接視為原站位持續下的底角餵低位，更不足以認定整套 Triangle 進攻。",
+          "frames": [
+            163,
+            185,
+            348
+          ],
+          "measurements": []
+        }
+      ],
+      "defensive_response": [
+        {
+          "text": "Young 在 Frye 的初始近籃區域附近；後續各球員周圍的對手位置隨換位改變。這不足以確認區域防守、換防或防守策略。",
+          "frames": [
+            163,
+            348
+          ],
+          "measurements": []
+        }
+      ],
+      "conditional_suggestions": [
+        {
+          "text": "先補看中間傳導與接球時點，確認球是否由底角直接送入近籃位置。確認之前，先用站位與球路描述此片段，保留戰術名稱的不確定性。",
+          "frames": [
+            185,
+            348
+          ],
+          "measurements": [],
+          "condition": "若要把這個片段用作三角進攻案例或據此提出針對性的調整"
+        }
+      ],
+      "limitations": [
+        "三角站位可出現在多種進攻中，並非整套體系的充分證據。",
+        "末段接球位置與起始低位不同，動作連續性仍需更多時點或影片。",
+        "不能從短視窗推斷配合意圖、盯防責任與進攻成效。"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 # 系統架構與分工
 
 S1 已串接 Python 資料處理與 HTML／JavaScript／Canvas [球場回放](local-viewer.md)。
-Backend 負責讀取與整理追蹤資料，Frontend 負責繪圖與互動；後續框架與部署方式由兩人共同確認。
+Backend 負責讀取與整理追蹤資料，Frontend 負責繪圖與互動。2026-11-29 工作區改版保留原生
+JavaScript／Canvas，現況與 S2 資料流見 [使用者介面改版](ux-redesign.md)；正式部署方式尚未定案。
 需求依據見 [簡報整理](requirements.md)，欄位定義見 [資料交換規格](data-contract.md)。
 
 ## S1 的開發方式
@@ -31,11 +32,11 @@ S1 已透過 JSON 完成串接，執行回放不需要戰術模型或 LLM API。
 
 | 範圍 | 建議 | 現況 |
 | --- | --- | --- |
-| Backend | Python 3.12、ijson 串流解析，pathlib 處理路徑 | 已完成首個真實事件匯出 |
-| Frontend | HTML、JavaScript、Canvas，組員可另選框架 | 球場回放可讀取 0.2.0 真實匯出 |
+| Backend | Python 3.12、ijson 串流解析，pathlib 處理路徑 | 已支援多事件匯出、S2 動作量測與戰術候選 |
+| Frontend | HTML、JavaScript、Canvas，無建置依賴 | 三區工作區、片段庫、回放及真實 S2 結果連動 |
 | 資料交換 | UTF-8 JSON，含版本、單位、時間、隊伍、球與軌跡 | 已實作 0.2.0 |
 | 傳輸與展示 | Python HTTP 服務提供介面與匯出的 JSON | 監聽 127.0.0.1，在啟動服務的電腦瀏覽 |
-| 分析／LLM | S2／S3 才追加必要工具 | 尚未選型或安裝 |
+| 分析／LLM | S2 幾何規則與時序模式；S3 證據與來源引用 | 已有規則候選、儲存報告與選用手動 OpenAI API；準確率未驗證 |
 
 目前使用 Canvas 繪製 2D 球場，參考
 [Canvas API](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API)。
@@ -56,7 +57,8 @@ frontend/                # HTML／CSS／JS 模組；無 build 工具
 outputs/                 # Backend 自動產生的回放資料；不提交 Git
 ```
 
-S2 分析與 S3 解釋模組尚未建立。資料讀取目前支援 SportVU JSON。
+S2 的 analysis.py、tactics.py、named_plays.py 已建立，S3 有儲存報告與 llm.py 選用服務。
+本次改版未更動這些分析模組。資料讀取目前支援 SportVU JSON。
 SportVU 已實測欄位見 [原始欄位查核](sportvu-fields.md)，其他比賽仍須確認品質。
 
 ## Backend／Frontend 責任

@@ -1,6 +1,7 @@
 // Pure helpers shared by the viewer and its real-data regression tests.
 export const SCHEMA_VERSION = "0.2.0";
 const finite = value => typeof value === "number" && Number.isFinite(value);
+export const NAMED_PATTERN_NAMES = {horns:"Horns",floppy:"Floppy",elevator:"Elevator",flex:"Flex",chicago:"Chicago",spain_pnr:"Spain Pick-and-Roll",princeton:"Princeton",triangle:"Triangle",motion:"Motion"};
 
 export function validateManifest(manifest) {
   if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || !manifest.clips.length) {
@@ -24,11 +25,12 @@ export function validateManifest(manifest) {
     }
     if (entry.named_play_path !== undefined && (entry.named_play_path !== `named-plays/${entry.clip_id}.json` ||
         !Array.isArray(entry.named_play_names) || new Set(entry.named_play_names).size !== entry.named_play_names.length ||
-        entry.named_play_names.some(v => !["Horns", "Floppy", "Elevator"].includes(v)))) {
+        entry.named_play_names.some(v => !Object.values(NAMED_PATTERN_NAMES).includes(v)))) {
       throw new Error("具名戰術的路徑或類別不合法。");
     }
     for (const [field, folder, prerequisite] of [["tactical_packet_path", "tactical-packets", entry.tactics_path],
-      ["tactical_review_path", "tactical-reviews", entry.tactical_packet_path]]) {
+      ["tactical_review_path", "tactical-reviews", entry.tactical_packet_path],
+      ["named_packet_path", "named-packets", entry.named_play_path], ["named_review_path", "named-reviews", entry.named_packet_path]]) {
       if (entry[field] !== undefined && (!prerequisite || entry[field] !== `${folder}/${entry.clip_id}.json`)) {
         throw new Error("戰術解讀路徑不合法或缺少來源資料。");
       }
@@ -40,7 +42,7 @@ export function validateManifest(manifest) {
 export function filterClipEntries(entries, query) {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return entries.filter(entry => {
-    const text = `${entry.label} ${entry.review_path ? "報告" : ""} ${entry.tactics_path ? "戰術原型" : ""} ${entry.tactical_review_path ? "LLM 解讀 報告" : ""} ${entry.named_play_names?.length ? "整套戰術 具名戰術 " + entry.named_play_names.join(" ") : ""}`.toLocaleLowerCase();
+    const text = `${entry.label} ${entry.review_path ? "報告" : ""} ${entry.tactics_path ? "戰術原型 掩護分析" : ""} ${entry.analysis_path ? "移動數據" : ""} ${entry.tactical_review_path ? "LLM 解讀 報告" : ""} ${entry.named_play_names?.length ? "整套戰術 具名戰術 戰術辨識 疑似戰術 " + entry.named_play_names.join(" ") : ""}`.toLocaleLowerCase();
     return terms.every(term => text.includes(term));
   });
 }
@@ -467,20 +469,23 @@ export function validateTacticalReviews(data, packets, packetsDigest) {
 
 export function validateNamedPlays(data, clip, clipDigest, entry) {
   const fail = () => { throw new Error("具名戰術的來源、角色、影格或量測無法核對。"); };
-  if (data?.kind !== "named_play_patterns" || data.schema_version !== "1.0.1" || data.clip_id !== clip.clip_id ||
+  const extended = data?.schema_version === "2.0.0";
+  const allowed = extended ? Object.keys(NAMED_PATTERN_NAMES).filter(k=>k!=="elevator") : ["horns","floppy","elevator"];
+  if (data?.kind !== "named_play_patterns" || !["1.0.1","2.0.0"].includes(data.schema_version) || data.clip_id !== clip.clip_id ||
       !sha256Text(clipDigest) || data.source?.input_clip_sha256 !== clipDigest ||
       data.source.tracking_source_sha256 !== clip.provenance.source_file_sha256 ||
-      data.method?.kind !== "untrained_temporal_pattern_rules" || data.method.version !== "1.0.1" ||
+      data.method?.kind !== "untrained_temporal_pattern_rules" || data.method.version !== data.schema_version ||
       data.validation?.trained_model !== false || data.validation.independent_accuracy_verified !== false || data.validation.api_called !== false ||
       !Array.isArray(data.candidates) || data.candidates.length > 20 || !data.definitions ||
-      !["horns", "floppy", "elevator"].every(k => typeof data.definitions[k]?.definition === "string") ||
+      !allowed.every(k => typeof data.definitions[k]?.definition === "string") ||
+      (extended && (data.definitions.elevator !== undefined || !same(data.method.config?.enabled_patterns,allowed) || !same(data.method.config?.disabled_patterns,["elevator"]))) ||
       typeof data.unmatched_meaning !== "string" || !data.unmatched_meaning.trim()) fail();
   const expectedNames = [...new Set(data.candidates.map(c => c.name))].sort();
   if (!same(expectedNames, [...entry.named_play_names].sort())) fail();
-  const seen = new Set(), names = { horns: "Horns", floppy: "Floppy", elevator: "Elevator" };
+  const seen = new Set(), names = NAMED_PATTERN_NAMES;
   for (const c of data.candidates) {
     const start = c.range?.start_frame_index, end = c.range?.end_frame_index;
-    if (!names[c.pattern] || c.name !== names[c.pattern] || typeof c.variant !== "string" || !c.variant.trim() ||
+    if (!allowed.includes(c.pattern) || c.name !== names[c.pattern] || typeof c.variant !== "string" || !c.variant.trim() ||
         typeof c.candidate_id !== "string" || !c.candidate_id.startsWith(`${clip.clip_id}-play-`) || seen.has(c.candidate_id) ||
         c.status !== "unvalidated_pattern_candidate" || !Number.isInteger(start) || !Number.isInteger(end) ||
         start < 0 || end >= clip.frames.length || end <= start || !Number.isInteger(c.anchor?.frame_index) ||
@@ -491,9 +496,17 @@ export function validateNamedPlays(data, clip, clipDigest, entry) {
         !Array.isArray(c.stages) || c.stages.length < 3 || c.stages.length > 4 ||
         !Array.isArray(c.limitations) || !c.limitations.length || c.limitations.some(t => typeof t !== "string" || !t.trim())) fail();
     seen.add(c.candidate_id);
-    const expectedRoles = c.pattern === "horns" ? ["initiator", "post_a", "post_b", "corner_a", "corner_b"]
-      : c.pattern === "floppy" ? ["initiator", "receiver", "screen_1", "screen_2", "screen_3"]
-        : ["initiator", "receiver", "gate_a", "gate_b", "spacer"];
+    const expectedRoles = {
+      horns:["initiator","post_a","post_b","corner_a","corner_b"],floppy:["initiator","receiver","screen_1","screen_2","screen_3"],
+      elevator:["initiator","receiver","gate_a","gate_b","spacer"],
+      flex:["receiver","low_screener","down_screener","spacer_a","spacer_b"],
+      chicago:["initiator","receiver","screener","spacer_a","spacer_b"],
+      spain_pnr:["initiator","roller","back_screener","spacer_a","spacer_b"],
+      princeton:["high_post","receiver","spacer_a","spacer_b","spacer_c"],
+      triangle:["initiator","corner","low_post","spacer_a","spacer_b"],
+      motion:["initiator","receiver","filler","spacer_a","spacer_b"]
+    }[c.pattern];
+    if (!same(Object.keys(c.roles).sort(),[...expectedRoles].sort())) fail();
     for (const key of expectedRoles) {
       const r = c.roles[key], p = clip.frames[start].players.find(p => p.player_id === r?.player_id);
       if (!p || r.inferred !== true || p.team_id !== c.offense_team_id || typeof r.player_name !== "string") fail();
@@ -542,6 +555,77 @@ export function pointFor(frame, type, id) {
   return type === "ball" ? frame.ball : frame.players.find(p => p.player_id === id) ?? null;
 }
 
+export function validateNamedPackets(data, clip, named, clipDigest, namedDigest) {
+  const fail=()=>{throw new Error("具名配合證據包與來源影格不一致。");};
+  if(!named || data?.kind!=="named_action_evidence_packets" || data.schema_version!=="1.0.0" || data.clip_id!==clip.clip_id ||
+    !sha256Text(clipDigest) || !sha256Text(namedDigest) || data.source?.input_clip_sha256!==clipDigest || data.source.input_named_sha256!==namedDigest ||
+    !same(data.references,named.references) || !Array.isArray(data.packets) || data.packets.length!==named.candidates.length || !data.packets.length)fail();
+  const seen=new Set();
+  for(const p of data.packets){
+    const c=named.candidates.find(c=>c.candidate_id===p.candidate_id);
+    if(!c || seen.has(p.candidate_id) || p.clip_id!==clip.clip_id || !sha256Text(p.fingerprint) || !same(p.source,data.source) ||
+      p.tracking_source_sha256!==clip.provenance.source_file_sha256 || p.pattern!==c.pattern || p.name!==c.name || p.variant!==c.variant ||
+      !same(p.definition,named.definitions[c.pattern]) || !same(p.roles,c.roles) || !same(p.stages,c.stages) || !same(p.range,c.range) ||
+      !same(p.anchor,c.anchor) || !same(p.game,clip.game) || !same(p.source_event,clip.source_event) || !same(p.direction_hypothesis,c.direction) ||
+      p.unit!=="ft" || p.coordinate_frame!=="source" || !Array.isArray(p.unknowns) || p.unknowns.length<5 ||
+      p.unknowns.some(t=>typeof t!=="string" || !t.trim()) || c.limitations.some(t=>!p.unknowns.includes(t)))fail();
+    seen.add(p.candidate_id);
+    const {start_frame_index:start,end_frame_index:end}=c.range;
+    const keys=new Set([start,end,c.anchor.frame_index,...c.stages.map(s=>s.frame_index)]);
+    if(!p.measurements || Object.keys(p.measurements).length!==c.measurements.length)fail();
+    for(const m of c.measurements){
+      const expected={...m,evidence_id:`${c.candidate_id}-m-${m.key}`,frame_index:m.end_frame_index};
+      if(!same(p.measurements[m.key],expected))fail();keys.add(m.start_frame_index);keys.add(m.end_frame_index);
+    }
+    const order=clip.frames[start].players.map(v=>v.player_id).sort();
+    const roster=order.map(pid=>({...clip.players.find(v=>v.player_id===pid),team_id:clip.frames[start].players.find(v=>v.player_id===pid).team_id}));
+    if(!same(p.player_order,order) || !same(p.players,roster))fail();
+    const indices=[...keys].sort((a,b)=>a-b),stride=Math.max(1,Math.ceil((end-start)/20));
+    const frameRef=(row,index)=>{
+      if(row.frame_index!==index || row.evidence_id!==`${c.candidate_id}-f${String(index).padStart(5,'0')}` || row.t_ms!==clip.frames[index].t_ms)fail();
+      return clip.frames[index];
+    };
+    if(!Array.isArray(p.snapshots) || p.snapshots.length!==indices.length)fail();
+    p.snapshots.forEach((s,i)=>{const f=frameRef(s,indices[i]);
+      if(s.source_timestamp_ms!==f.source_timestamp_ms || s.period!==f.period || s.game_clock_s!==f.game_clock_s ||
+        !same(s.players,f.players.map(v=>({player_id:v.player_id,team_id:v.team_id,x:v.x,y:v.y}))) || !same(s.ball,{x:f.ball.x,y:f.ball.y}))fail();});
+    for(let i=start;i<=end;i+=stride)keys.add(i);
+    const samples=[...keys].sort((a,b)=>a-b);
+    if(!Array.isArray(p.trajectory) || p.trajectory.length!==samples.length || p.trajectory.length>40 || p.sampling?.stride_frames!==stride ||
+      p.sampling.interpolation!==false || p.sampling.includes_all_keyframes!==true)fail();
+    p.trajectory.forEach((row,i)=>{const f=frameRef(row,samples[i]);
+      const xy=order.map(pid=>{const point=f.players.find(v=>v.player_id===pid);return [point.x,point.y];});
+      if(!same(row.xy,xy) || !same(row.ball_xy,[f.ball.x,f.ball.y]))fail();});
+  }
+  return data;
+}
+
+export function validateNamedReviews(data, packets, packetDigest) {
+  const fail=()=>{throw new Error("具名配合解讀的來源或引用無法核對。");};
+  const origin=data?.provenance;
+  if(!packets || data?.kind!=="saved_named_action_reviews" || data.schema_version!=="1.0.0" || data.clip_id!==packets.clip_id ||
+    !sha256Text(packetDigest) || data.source?.input_packets_sha256!==packetDigest ||
+    ['input_clip_sha256','input_named_sha256'].some(k=>data.source[k]!==packets.source[k]) || origin?.author!=="Codex" ||
+    origin.method!=="conversation_llm_review" || origin.api_called!==false || origin.semantic_accuracy_verified!==false ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(origin.authored_date) || !Array.isArray(data.reviews) || !data.reviews.length || data.reviews.length>packets.packets.length)fail();
+  const text=v=>typeof v==='string' && v.trim() && v.length<=1800 && !/[0-9]/.test(v),seen=new Set();
+  for(const row of data.reviews){
+    const r=row.review,p=packets.packets.find(p=>p.candidate_id===r?.candidate_id);
+    if(!p || seen.has(r.candidate_id) || row.candidate_id!==r.candidate_id || row.packet_fingerprint!==p.fingerprint ||
+      !['supported_candidate','insufficient_evidence','unsupported_candidate'].includes(r.assessment) || !text(r.summary) ||
+      !Array.isArray(r.limitations) || !r.limitations.length || !r.limitations.every(text))fail();
+    seen.add(r.candidate_id);
+    const refs=new Set([...p.snapshots,...p.trajectory,...Object.values(p.measurements)].map(e=>e.evidence_id));
+    for(const section of ['observations','interpretations','defensive_response','conditional_suggestions']){
+      if(!Array.isArray(r[section]) || !r[section].length || r[section].length>6)fail();
+      for(const item of r[section])if(!text(item.text) || !Array.isArray(item.evidence_ids) || !item.evidence_ids.length || item.evidence_ids.some(id=>!refs.has(id)) ||
+        !Array.isArray(item.measurement_keys) || item.measurement_keys.some(k=>!p.measurements[k] || !item.evidence_ids.includes(p.measurements[k].evidence_id)) ||
+        section==='conditional_suggestions' && !text(item.condition))fail();
+    }
+  }
+  return data;
+}
+
 export function trailSegments(clip, track, frameIndex, windowMs) {
   const cutoff = clip.frames[frameIndex].t_ms - windowMs;
   const paths = [];
@@ -559,8 +643,7 @@ export function trailSegments(clip, track, frameIndex, windowMs) {
   return paths;
 }
 
-export function courtTransform(width, height, court, flipY = false) {
-  const margin = 6;
+export function courtTransform(width, height, court, flipY = false, margin = 6) {
   const scale = Math.min(width / (court.court_length + margin * 2), height / (court.court_width + margin * 2));
   const left = (width - (court.court_length + margin * 2) * scale) / 2;
   const top = (height - (court.court_width + margin * 2) * scale) / 2;

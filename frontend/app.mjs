@@ -1,6 +1,9 @@
 import { validateManifest, validateClip, frameAtTime, pointFor, trailSegments,
   courtTransform, clockText, elapsedText, annotationAtFrame, annotationRuns, validateEvidence, validateLLMReview, validateSavedReview, filterClipEntries, validateTactics,
-  validateTacticalPackets, validateTacticalReviews, validateNamedPlays } from "/model.mjs";
+  validateTacticalPackets, validateTacticalReviews, validateNamedPlays, NAMED_PATTERN_NAMES, validateNamedPackets, validateNamedReviews } from "/model.mjs";
+import { createWorkbench, displayClipLabel } from "/workbench.mjs";
+import { createNamedLLM } from "/named-llm.mjs";
+import { createWorkstation } from "/workstation.mjs";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("court"), ctx = canvas.getContext("2d");
@@ -10,8 +13,10 @@ const state = { manifest: null, clip: null, cursor: 0, playing: false, selected:
   llmBusy: false, llmPendingClip: null, llmReviews: new Map(), llmErrors: new Map(),
   savedReview: null, savedReviewError: "", tactics: null, tacticsError: "", tacticId: null,
   tacticalPackets: null, tacticalReviews: null, tacticalReviewError: "", entry: null,
-  namedPlays: null, namedPlayError: "", namedPlayId: null };
-const palette = ["#177953", "#8054b5", "#52788b", "#ad7155"];
+  namedPlays: null, namedPlayError: "", namedPlayId: null, namedPackets:null,namedReviews:null,namedPacketError:"",namedLLMError:"" };
+const palette = ["#2667b3", "#c66a30", "#52788b", "#ad7155"];
+let ui = null;
+let namedLLM = null, workstation = null;
 const controls = ["show-trails", "flip-y", "timeline", "reset", "previous", "play", "next", "speed", "trail-window", "clear-selection"];
 const colorFor = id => state.colors.get(id) ?? "#758180";
 const nameFor = p => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.player_id;
@@ -175,9 +180,9 @@ function buildEvidence(entry) {
   byId("evidence-jumps").replaceChildren();
   byId("evidence-download").removeAttribute("href");
   byId("evidence-note").textContent = state.evidenceError
-    ? `分析證據未載入：${state.evidenceError} 回放與研究註解仍可使用。`
+    ? `移動分析未載入：${state.evidenceError} 回放與研究註解仍可使用。`
     : data ? `${data.actions.length} 段外部研究動作的幾何量測 · 每筆數值可回查來源影格；本區數值本身不判定戰術或動作品質。`
-      : "此片段尚無 S2 分析證據；可切換至前三個研究註解片段。";
+      : "此片段尚無球員移動分析；請選擇標有「移動數據」的片段。";
   renderLLM(); renderSavedReview(entry);
   if (!data) { state.evidenceId = null; return; }
   byId("evidence-download").href = new URL(entry.analysis_path, new URL("/data/manifest.json", location.href)).href;
@@ -353,7 +358,7 @@ function buildTactics(entry) {
   byId("tactics-select").replaceChildren();
   byId("tactics-current").textContent = "";
   byId("tactics-note").textContent = state.tacticsError ? `戰術資料未載入：${state.tacticsError} 球場回放仍可使用。`
-    : data?.candidates.length ? `程式找到 ${data.candidates.length} 個疑似持球掩護 · 未訓練模型、未驗證戰術準確率 · 角色與防守方式均為候選。`
+    : data?.candidates.length ? `${data.candidates.length} 個持球掩護候選 · 角色與防守關係尚待核對。`
       : "本規則未找到候選；這不代表片段沒有掩護或其他戰術，也不是已標註的負例。";
   if (!data) { state.tacticId = null; return; }
   byId("tactics-download").href = new URL(entry.tactics_path, new URL("/data/manifest.json", location.href)).href;
@@ -465,7 +470,9 @@ function renderTacticalReview() {
 
 const currentNamedPlay = () => state.namedPlays?.candidates.find(c => c.candidate_id === state.namedPlayId);
 const namedRoleText = { initiator: "發起者", receiver: "接應者", post_a: "高位 A", post_b: "高位 B", corner_a: "底角 A", corner_b: "底角 B",
-  screen_1: "掩護配置 A", screen_2: "掩護配置 B", screen_3: "掩護配置 C", gate_a: "門柱 A", gate_b: "門柱 B", spacer: "其他隊友" };
+  screen_1: "掩護配置 A", screen_2: "掩護配置 B", screen_3: "掩護配置 C", gate_a: "門柱 A", gate_b: "門柱 B", spacer: "其他隊友",
+  high_post:"高位策應",low_post:"低位接應",corner:"底角接應",screener:"下掩護",roller:"順下者",back_screener:"第二掩護",
+  low_screener:"低位掩護",down_screener:"下掩護",filler:"補位接應",spacer_a:"空間隊友 A",spacer_b:"空間隊友 B",spacer_c:"空間隊友 C" };
 
 function buildNamedPlays(entry) {
   const data = state.namedPlays;
@@ -477,9 +484,9 @@ function buildNamedPlays(entry) {
   byId("named-play-select").replaceChildren();
   byId("named-play-definitions").replaceChildren();
   byId("named-play-current").textContent = "";
-  byId("named-play-note").textContent = state.namedPlayError ? `具名戰術未顯示：${state.namedPlayError} 回放及其他分析仍可使用。`
-    : data?.candidates.length ? `找到 ${data.candidates.length} 個具名配合候選 · 程式規則辨識，尚非已確認戰術或 LLM 回應。`
-      : data ? data.unmatched_meaning + (data.coverage.overlap_deduplicated ? " 此集合另會去除與其他片段重疊的辨識，因此未保留候選也可能是重疊去除。" : "") : "";
+  byId("named-play-note").textContent = state.namedPlayError ? `戰術辨識結果未顯示：${state.namedPlayError} 回放及其他分析仍可使用。`
+    : data?.candidates.length ? `找到 ${data.candidates.length} 處可能的戰術配合 · 依跑位初步辨識，尚未確認。`
+      : data ? "這段片段未辨識到支援的戰術，仍可播放查看；這不代表沒有戰術。" + (data.coverage.overlap_deduplicated ? " 與其他片段重疊的相同結果可能已合併。" : "") : "";
   if (!data) return;
   byId("named-play-download").href = new URL(entry.named_play_path, new URL("/data/manifest.json", location.href)).href;
   for (const c of data.candidates) {
@@ -490,6 +497,11 @@ function buildNamedPlays(entry) {
     const p = element("p"); p.append(element("strong", "", `${definition.name}：`), document.createTextNode(definition.definition));
     byId("named-play-definitions").append(p);
   }
+  for(const reference of data.references ?? []) {
+    if(!reference.url?.startsWith("https://")) continue;
+    const a=element("a","",reference.title);a.href=reference.url;a.target="_blank";a.rel="noopener noreferrer";
+    const p=element("p");p.append(a);byId("named-play-definitions").append(p);
+  }
   if (data.candidates.length) { byId("show-tactics").checked = false; byId("show-named-play").checked = true; }
   renderNamedPlayDetails();
 }
@@ -497,11 +509,13 @@ function buildNamedPlays(entry) {
 function renderNamedPlayDetails() {
   const c = currentNamedPlay();
   if (!c) return;
-  byId("named-play-name").textContent = `${c.name}｜${c.variant}（待驗證候選）`;
-  byId("named-play-basis").textContent = `${state.namedPlays.definitions[c.pattern].definition} 本候選採${c.direction.basket_side === "left" ? "左" : "右"}側籃框假設；攻擊方向尚未確認。`;
+  byId("named-play-name").textContent = `${c.name}｜${c.variant}（待確認）`;
+  byId("named-play-basis").textContent = `${state.namedPlays.definitions[c.pattern].definition} 這次分析暫以${c.direction.basket_side === "left" ? "左" : "右"}側籃框為進攻目標；實際攻擊方向仍需確認。`;
   byId("named-play-roles").replaceChildren();
   for (const [i, [key, r]] of Object.entries(c.roles).entries()) {
-    const button = tacticJump(`P${i+1} ${namedRoleText[key]}候選 · ${r.player_name}`, c.stages[0].frame_index, r.player_id);
+    const button = tacticJump(`P${i+1} ${namedRoleText[key]}（推測） · ${r.player_name}`, c.stages[0].frame_index, r.player_id);
+    button.title = button.textContent;
+    button.textContent = `P${i+1} ${namedRoleText[key]} · ${r.player_name}`;
     button.dataset.playerId = r.player_id; button.classList.add("named-play-role");
     byId("named-play-roles").append(button);
   }
@@ -511,17 +525,18 @@ function renderNamedPlayDetails() {
   byId("named-play-metrics").replaceChildren();
   for (const m of c.measurements) {
     const metric = element("div"); metric.append(element("span", "", m.label), element("strong", "", `${m.value.toFixed(2)} ${m.unit}`));
-    const jump = tacticJump("量測來源", m.end_frame_index, m.player_id); jump.classList.add("named-play-measurement");
+    const jump = tacticJump("查看對應畫面", m.end_frame_index, m.player_id); jump.classList.add("named-play-measurement");
     metric.append(jump); byId("named-play-metrics").append(metric);
   }
   byId("named-play-limits").replaceChildren(...c.limitations.map(t => element("li", "", t)));
+  namedLLM?.update();
 }
 
 function drawNamedPlayRoles(index, transform) {
   const c = currentNamedPlay();
   if (!c || !byId("show-named-play").checked || index < c.range.start_frame_index || index > c.range.end_frame_index) return;
   ctx.save(); ctx.strokeStyle = "#6d54a0"; ctx.fillStyle = "#5a427d"; ctx.lineWidth = 2;
-  ctx.font = '700 11px "Segoe UI", sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.font = '700 12px "Segoe UI", sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "top";
   for (const [i, r] of Object.values(c.roles).entries()) {
     const p = state.clip.frames[index].players.find(v => v.player_id === r.player_id);
     if (!p) continue;
@@ -536,7 +551,7 @@ function renderTacticFrame(index) {
   const c = currentTactic();
   if (!c) return;
   const phase = c.phases.find(p => p.start_frame_index <= index && index <= p.end_frame_index);
-  byId("tactics-current").textContent = phase ? `目前階段：${phaseNames[phase.label]} · 影格 ${index + 1}` : "目前影格在此候選視窗之外；角色標記已隱藏。";
+  byId("tactics-current").textContent = phase ? `目前階段：${phaseNames[phase.label]} · 影格 ${index + 1}` : "目前畫面不在這段掩護的時間範圍內，已隱藏角色標記。";
 }
 
 function drawTacticReference(frameIndex, transform) {
@@ -552,7 +567,7 @@ function drawTacticReference(frameIndex, transform) {
     const p = transform.map(a.x, a.y), q = transform.map(b.x, b.y);
     ctx.strokeStyle = tacticRoles[key][2]; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
   }
-  ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = '700 10px "Segoe UI", sans-serif';
+  ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = '700 12px "Segoe UI", sans-serif';
   for (const [key, [short, , color]] of Object.entries(tacticRoles)) {
     const point = points[c.roles[key].player_id]; if (!point) continue;
     const p = transform.map(point.x, point.y), radius = Math.max(6, transform.scale * 1.15) + 5;
@@ -567,30 +582,68 @@ function drawCourt(transform) {
   const court = state.clip?.coordinate_system ?? { court_length: 94, court_width: 50 };
   const topLeft = transform.map(0, byId("flip-y").checked ? court.court_width : 0);
   ctx.save(); ctx.translate(topLeft.x, topLeft.y); ctx.scale(transform.scale, transform.scale);
-  ctx.fillStyle = "#f0e6d0"; ctx.fillRect(0, 0, court.court_length, court.court_width);
-  ctx.strokeStyle = "#dcccae"; ctx.lineWidth = 0.08;
+  ctx.fillStyle = "#c9aa81"; ctx.fillRect(0, 0, court.court_length, court.court_width);
+  for(let x=0;x<court.court_length;x+=8){ctx.fillStyle="#ceb18b";ctx.fillRect(x,0,4,court.court_width);}
+  ctx.strokeStyle = "#b69770"; ctx.lineWidth = 0.06;
   for (let x = 0; x < court.court_length; x += 4) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, court.court_width); ctx.stroke(); }
-  ctx.strokeStyle = "#aa987a"; ctx.lineWidth = 0.16; ctx.strokeRect(0, 0, court.court_length, court.court_width);
+  ctx.strokeStyle = "#725d44"; ctx.lineWidth = 0.2; ctx.strokeRect(0, 0, court.court_length, court.court_width);
   if (court.court_length === 94 && court.court_width === 50) {
     ctx.beginPath(); ctx.moveTo(47, 0); ctx.lineTo(47, 50); ctx.stroke();
     ctx.beginPath(); ctx.arc(47, 25, 6, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(47, 25, 2, 0, Math.PI * 2); ctx.stroke();
     for (const mirrored of [false, true]) {
       ctx.save(); if (mirrored) { ctx.translate(94, 0); ctx.scale(-1, 1); }
-      ctx.fillStyle = "#e5dac0"; ctx.fillRect(0, 17, 19, 16); ctx.strokeRect(0, 17, 19, 16);
+      ctx.fillStyle = "#baa182"; ctx.fillRect(0, 17, 19, 16); ctx.strokeRect(0, 17, 19, 16);
       ctx.beginPath(); ctx.arc(19, 25, 6, -Math.PI / 2, Math.PI / 2); ctx.stroke();
       ctx.setLineDash([0.6, 0.6]); ctx.beginPath(); ctx.arc(19, 25, 6, Math.PI / 2, Math.PI * 1.5); ctx.stroke(); ctx.setLineDash([]);
       const angle = Math.asin(22 / 23.75), join = 5.25 + Math.sqrt(23.75 ** 2 - 22 ** 2);
       ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(join, 3); ctx.arc(5.25, 25, 23.75, -angle, angle); ctx.lineTo(0, 47); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(4, 22); ctx.lineTo(4, 28); ctx.stroke();
-      ctx.strokeStyle = "#c58648"; ctx.beginPath(); ctx.arc(5.25, 25, 0.75, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#aa987a";
+      ctx.strokeStyle = "#8d4e25"; ctx.beginPath(); ctx.arc(5.25, 25, 0.75, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#725d44";
       ctx.beginPath(); ctx.arc(5.25, 25, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
       ctx.restore();
     }
   }
   ctx.restore();
-  ctx.fillStyle = "#a79e86"; ctx.font = '10px "Segoe UI", sans-serif'; ctx.textAlign = "center";
+  ctx.fillStyle = "#a6a6a0"; ctx.font = '11px "Segoe UI", sans-serif'; ctx.textAlign = "center";
   for (const x of [0, court.court_length / 2, court.court_length]) { const p = transform.map(x, byId("flip-y").checked ? -3 : court.court_width + 3); ctx.fillText(`${x} ft`, p.x, p.y); }
+}
+
+function drawPlayerNames(frame, transform, width, height) {
+  if (!state.selected && !byId("show-names").checked) return;
+  const radius = Math.max(10, transform.scale * 1.25);
+  const occupied = frame.players.map(point => {
+    const p = transform.map(point.x, point.y);
+    return {x:p.x-radius-4,y:p.y-radius-4,w:2*radius+8,h:2*radius+8};
+  });
+  const intersects = (a,b) => a.x < b.x+b.w+2 && a.x+a.w+2 > b.x && a.y < b.y+b.h+2 && a.y+a.h+2 > b.y;
+  const ordered = [...frame.players].sort((a,b) => Number(b.player_id===state.selected)-Number(a.player_id===state.selected));
+  ctx.save();ctx.font='600 12px "Segoe UI", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  for (const point of ordered) {
+    const selected=point.player_id===state.selected;
+    if (!selected && !byId("show-names").checked) continue;
+    const meta=state.clip.players.find(p=>p.player_id===point.player_id), p=transform.map(point.x,point.y);
+    const label=selected?nameFor(meta ?? {player_id:point.player_id}):meta?.last_name ?? point.player_id;
+    const w=ctx.measureText(label).width+12,h=19;
+    let box;
+    for (const offset of [radius+14,radius+30,radius+46,radius+62,radius+82]) {
+      for (const [dx,dy] of [[0,-offset],[0,offset],[offset,0],[-offset,0],[offset,-offset],[-offset,-offset],[offset,offset],[-offset,offset]]) {
+        const candidate={x:Math.max(2,Math.min(width-w-2,p.x+dx-w/2)),y:Math.max(2,Math.min(height-h-2,p.y+dy-h/2)),w,h};
+        if (!occupied.some(other=>intersects(candidate,other))) {box=candidate;break;}
+      }
+      if (box) break;
+    }
+    if (!box) continue;
+    occupied.push(box);
+    const x=box.x+w/2,y=box.y+h/2;
+    ctx.globalAlpha=selected||!state.selected?1:.7;
+    ctx.strokeStyle=selected?'#496981':'#b2bfca';ctx.lineWidth=.7;
+    const distance=Math.hypot(x-p.x,y-p.y)||1;
+    ctx.beginPath();ctx.moveTo(p.x+(x-p.x)/distance*(radius+2),p.y+(y-p.y)/distance*(radius+2));ctx.lineTo(x,y);ctx.stroke();
+    ctx.fillStyle=selected?'#203d57':'#fffffff0';ctx.fillRect(box.x,box.y,w,h);
+    ctx.fillStyle=selected?'#fff':'#365069';ctx.fillText(label,x,y+.5);
+  }
+  ctx.restore();
 }
 
 function draw(frameIndex) {
@@ -600,7 +653,7 @@ function draw(frameIndex) {
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) { canvas.width = pixelWidth; canvas.height = pixelHeight; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, width, height);
   const court = state.clip?.coordinate_system ?? { court_length: 94, court_width: 50 };
-  const transform = courtTransform(width, height, court, byId("flip-y").checked);
+  const transform = courtTransform(width, height, court, byId("flip-y").checked, 3);
   drawCourt(transform);
   if (!state.clip) return;
   const frame = state.clip.frames[frameIndex];
@@ -620,12 +673,12 @@ function draw(frameIndex) {
   ctx.globalAlpha = 1;
   for (const point of frame.players) {
     const p = transform.map(point.x, point.y), meta = state.clip.players.find(row => row.player_id === point.player_id);
-    const selected = state.selected === point.player_id, radius = Math.max(6, transform.scale * 1.15);
+    const selected = state.selected === point.player_id, radius = Math.max(10, transform.scale * 1.25);
     ctx.globalAlpha = state.selected && !selected ? 0.55 : 1;
     if (selected) { ctx.strokeStyle = colorFor(point.team_id); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, radius + 4, 0, Math.PI * 2); ctx.stroke(); }
     ctx.fillStyle = colorFor(point.team_id); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "white"; ctx.font = `600 ${Math.max(9, radius * 1.05)}px "Segoe UI", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(meta?.jersey ?? "?", p.x, p.y + 0.5);
+    ctx.fillStyle = "white"; ctx.font = `600 ${Math.max(11, radius * 1.05)}px "Segoe UI", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(meta?.jersey ?? "?", p.x, p.y + 0.5);
     const action = research?.player_actions.find(a => a.player_id === point.player_id);
     if (action) {
       ctx.globalAlpha = 1; ctx.strokeStyle = action.label === "DRIVE" ? "#c97823" : "#287ba3"; ctx.lineWidth = 3;
@@ -635,6 +688,7 @@ function draw(frameIndex) {
   ctx.globalAlpha = 1;
   drawTacticReference(frameIndex, transform);
   drawNamedPlayRoles(frameIndex, transform);
+  drawPlayerNames(frame, transform, width, height);
   if (frame.ball) { const p = transform.map(frame.ball.x, frame.ball.y); ctx.fillStyle = "#e58b31"; ctx.strokeStyle = "white"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(4, transform.scale * 0.65), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   ctx.textBaseline = "alphabetic";
 }
@@ -648,7 +702,7 @@ function render() {
   byId("game-clock").textContent = clockText(frame.game_clock_s);
   byId("shot-clock").textContent = Number.isFinite(frame.shot_clock_s) ? frame.shot_clock_s.toFixed(2) : "—";
   byId("previous").disabled = index === 0; byId("next").disabled = index === state.clip.frames.length - 1;
-  byId("orientation-note").textContent = `來源方向${state.clip.coordinate_system.display_orientation === "unconfirmed" ? "未確認" : "依 metadata"} · ${byId("flip-y").checked ? "y 向上" : "y 向下"}檢視`;
+  byId("orientation-note").textContent = `攻擊方向${state.clip.coordinate_system.display_orientation === "unconfirmed" ? "未確認" : "依資料記錄"} · ${byId("flip-y").checked ? "上下翻轉視角" : "原始球場視角"}`;
   for (const [pid, row] of state.rows) {
     const point = frame.players.find(p => p.player_id === pid);
     row.button.setAttribute("aria-pressed", String(state.selected === pid));
@@ -665,9 +719,11 @@ function render() {
   if (named) {
     const stage = [...named.stages].reverse().find(s => s.frame_index <= index);
     byId("named-play-current").textContent = index < named.range.start_frame_index || index > named.range.end_frame_index
-      ? "目前影格在候選範圍外，五人角色標記已隱藏。" : `目前配合階段：${stage.label} · 影格 ${index+1}`;
+      ? "目前畫面不在這段配合的時間範圍內，已隱藏角色標記。" : `目前配合階段：${stage.label} · 影格 ${index+1}`;
   }
   draw(index);
+  ui?.frame(index);
+  workstation?.frame(index);
 }
 
 async function fetchJson(url, signal, withDigest = false) {
@@ -694,8 +750,10 @@ async function loadClip(clipId) {
   state.tactics = null; state.tacticsError = "";
   state.tacticalPackets = null; state.tacticalReviews = null; state.tacticalReviewError = ""; state.entry = null;
   state.namedPlays = null; state.namedPlayError = ""; buildNamedPlays(null);
+  state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
   renderTacticalReview();
   renderLLM(); renderSavedReview(null); buildTactics(null);
+  ui?.loading();
   try {
     const entry = state.manifest.clips.find(row => row.clip_id === clipId);
     const clipDocument = await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)), state.controller.signal, true);
@@ -703,7 +761,7 @@ async function loadClip(clipId) {
     if (loadId !== state.loadId) return;
     let evidence = null, evidenceError = "", evidenceDigest = "", savedReview = null, savedReviewError = "", tactics = null, tacticsError = "", tacticsDigest = "";
     let tacticalPackets = null, tacticalReviews = null, tacticalReviewError = "";
-    let namedPlays = null, namedPlayError = "";
+    let namedPlays = null, namedPlayError = "", namedDigest="",namedPackets=null,namedReviews=null,namedPacketError="",namedLLMError="";
     if (entry.analysis_path) {
       try {
         const evidenceDocument = await fetchJson(new URL(entry.analysis_path, new URL("/data/manifest.json", location.href)), state.controller.signal, true);
@@ -745,14 +803,27 @@ async function loadClip(clipId) {
     }
     if (entry.named_play_path) {
       try {
-        namedPlays = validateNamedPlays(await fetchJson(new URL(entry.named_play_path, new URL("/data/manifest.json", location.href)), state.controller.signal), clip, clipDocument.digest, entry);
+        const namedDocument=await fetchJson(new URL(entry.named_play_path, new URL("/data/manifest.json", location.href)), state.controller.signal,true);
+        namedPlays = validateNamedPlays(namedDocument.data, clip, clipDocument.digest, entry);namedDigest=namedDocument.digest;
       } catch (error) {
         if (error.name === "AbortError") throw error;
         namedPlayError = error.message;
       }
     }
+    if(entry.named_packet_path){
+      try{
+        if(!namedPlays)throw new Error("缺少可核對的戰術辨識結果。");
+        const packetDocument=await fetchJson(new URL(entry.named_packet_path,new URL('/data/manifest.json',location.href)),state.controller.signal,true);
+        namedPackets=validateNamedPackets(packetDocument.data,clip,namedPlays,clipDocument.digest,namedDigest);
+        if(entry.named_review_path){
+          try{namedReviews=validateNamedReviews(await fetchJson(new URL(entry.named_review_path,new URL('/data/manifest.json',location.href)),state.controller.signal),namedPackets,packetDocument.digest);}
+          catch(error){if(error.name==='AbortError')throw error;namedLLMError=error.message;}
+        }
+      }catch(error){if(error.name==='AbortError')throw error;namedPacketError=error.message;}
+    }
     if (loadId !== state.loadId) return;
     state.namedPlays = namedPlays; state.namedPlayError = namedPlayError;
+    state.namedPackets=namedPackets;state.namedReviews=namedReviews;state.namedPacketError=namedPacketError;state.namedLLMError=namedLLMError;
     state.evidence = evidence; state.evidenceError = evidenceError;
     state.savedReview = savedReview; state.savedReviewError = savedReviewError;
     state.tactics = tactics; state.tacticsError = tacticsError;
@@ -766,6 +837,9 @@ async function loadClip(clipId) {
     byId("frames-stat").textContent = String(clip.frames.length); byId("players-stat").textContent = `${clip.players.length} 位球員 · 球位置依觀測顯示`;
     byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = elapsedText(clip.timeline.duration_ms);
     buildRoster(); buildWarnings(); buildAnnotations(); buildEvidence(entry); buildTactics(entry); renderTacticalReview(); buildNamedPlays(entry); setEnabled(true);
+    const preferred = state.namedPlays?.candidates.find(c=>c.name===byId("pattern-filter").value);
+    if(preferred){state.namedPlayId=preferred.candidate_id;state.cursor=preferred.anchor.t_ms;byId("named-play-select").value=preferred.candidate_id;renderNamedPlayDetails();}
+    ui?.loaded();
     byId("research-start").disabled = !clip.research_annotations;
     render(); status.hidden = true;
   } catch (error) {
@@ -775,7 +849,9 @@ async function loadClip(clipId) {
     state.evidence = null; state.savedReview = null; state.savedReviewError = ""; state.tactics = null; state.tacticsError = "";
     state.entry = null; state.tacticalPackets = null; state.tacticalReviews = null; state.tacticalReviewError = "";
     state.namedPlays = null; state.namedPlayError = "";
+    state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
     buildEvidence(null); buildTactics(null); renderTacticalReview(); buildNamedPlays(null);
+    ui?.loaded();
     status.hidden = false; status.className = "load-status error"; status.textContent = `${error.message} 請確認本機匯出資料與 JSON 0.2.0 規格。`;
   }
 }
@@ -814,9 +890,10 @@ byId("clip-search").addEventListener("input", () => {
 
 function populateClipOptions(query = "") {
   const select = byId("clip-select"), previous = state.clip?.clip_id ?? select.value;
-  const matches = filterClipEntries(state.manifest.clips, query);
+  const matches = ui?.filter(filterClipEntries(state.manifest.clips, query)) ?? filterClipEntries(state.manifest.clips, query);
+  ui?.list(matches);
   select.replaceChildren();
-  for (const entry of matches) { const option = element("option", "", entry.label); option.value = entry.clip_id; select.append(option); }
+  for (const entry of matches) { const option = element("option", "", displayClipLabel(entry.label)); option.value = entry.clip_id; select.append(option); }
   select.disabled = !matches.length;
   byId("clip-filter-count").textContent = `${matches.length} / ${state.manifest.clips.length} 個片段${matches.length ? "" : " · 無符合結果，保留目前回放"}`;
   if (!matches.length) { select.append(element("option", "", "沒有符合的片段")); return null; }
@@ -827,16 +904,23 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 document.addEventListener("keydown", event => { if (event.code === "Space" && [document.body, canvas].includes(event.target)) { event.preventDefault(); togglePlay(); } });
 canvas.addEventListener("click", event => {
   if (!state.clip) return;
-  const box = canvas.getBoundingClientRect(), transform = courtTransform(box.width, box.height, state.clip.coordinate_system, byId("flip-y").checked);
+  const box = canvas.getBoundingClientRect(), transform = courtTransform(box.width, box.height, state.clip.coordinate_system, byId("flip-y").checked, 3);
   const frame = state.clip.frames[frameAtTime(state.clip.frames, state.cursor)];
   const nearest = frame.players.map(p => { const screen = transform.map(p.x, p.y); return { point: p, distance: Math.hypot(screen.x - (event.clientX - box.left), screen.y - (event.clientY - box.top)) }; }).sort((a, b) => a.distance - b.distance)[0];
   state.selected = nearest && nearest.distance <= Math.max(12, transform.scale * 1.5) ? nearest.point.player_id : null; render();
 });
+workstation = createWorkstation({state,render});
+ui = createWorkbench({ state, loadClip, seek: setTime, render, workstation,
+  refilter: () => populateClipOptions(byId("clip-search").value),
+  readClip: async entry => validateClip(await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)).href), entry),
+  runs: annotationRuns, patternNames: NAMED_PATTERN_NAMES });
+namedLLM=createNamedLLM({state,seek:setTime,render});
 new ResizeObserver(render).observe(canvas);
 refreshLLMStatus();
 
 try {
   state.manifest = validateManifest(await fetchJson("/data/manifest.json"));
+  ui.catalog();
   const selected = populateClipOptions();
   byId("clip-search").disabled = false;
   const summary = state.manifest.collection_summary;
@@ -845,7 +929,8 @@ try {
   if (namedSummary) {
     byId("collection-note").hidden = false;
     const counts = namedSummary.candidates_by_pattern;
-    byId("collection-note").textContent = `具名戰術原型 · 已掃描 ${namedSummary.clips_scanned} 個片段，去除重疊後：Horns ${counts.horns}、Floppy ${counts.floppy}、Elevator ${counts.elevator} 個候選。搜尋「整套戰術」或戰術英文名稱查看。未命中保留無法判定；候選數不是準確率。搜尋「LLM」仍可查看原有儲存解讀。`;
+    const distribution = Object.entries(counts).map(([key,count])=>`${NAMED_PATTERN_NAMES[key] ?? key} ${count}`).join("、");
+    byId("collection-note").textContent = `戰術辨識 · 已檢查 ${namedSummary.clips_scanned} 個片段，去除重疊後：${distribution}。搜尋戰術英文名稱查看。未找到結果不代表沒有戰術；結果數量不代表辨識準確率。已儲存報告保留原本的分析對象。`;
   } else if (prototype) {
     byId("collection-note").hidden = false;
     const reviews = state.manifest.clips.filter(e => e.tactical_review_path).length;

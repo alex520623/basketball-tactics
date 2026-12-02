@@ -12,11 +12,12 @@ Frontend 組員可以沿用此介面或另選技術，Backend 資料介面保持
 | `frontend/styles.css` | 桌面與窄螢幕排版 |
 | `frontend/app.mjs` | JSON 載入、Canvas 繪圖、播放與球員選取 |
 | `frontend/model.mjs` | 規格檢查、依時間取影格、軌跡分段與座標映射 |
+| `frontend/workbench.mjs` | 比賽／事件片段庫、分析圖層、來源階段時間軸及 S2 速度圖 |
 | `src/basketball_tactics/preview.py` | 只監聽 127.0.0.1 的本機靜態服務 |
 | `tests/test_preview.py` | 真實匯出 HTTP 路由、HEAD、Host 與路徑限制測試 |
 | `tests/test_viewer_model.mjs` | 真實片段與明確故障注入的資料邏輯測試 |
 
-服務提供 `/`、三個前端資產、`/data/manifest.json` 與 manifest 列出的
+服務提供 `/`、四個前端資產（CSS、app、model、workbench）、`/data/manifest.json` 與 manifest 列出的
 `/data/clips/*.json`，以及選用的 `/data/analysis/*.json`、`/data/reviews/*.json`、
 `/data/tactics/*.json`、`/data/tactical-packets/*.json`、`/data/tactical-reviews/*.json`、`/data/named-plays/*.json`。
 另有明確的 `/api/llm/status`、`/api/llm/input/{clip_id}` 與手動 POST 的
@@ -44,6 +45,24 @@ Frontend 組員可以沿用此介面或另選技術，Backend 資料介面保持
 若 port 已被使用，另加 `--port 8001`，再開啟對應網址。
 修改 HTML／CSS／JS 後重新整理瀏覽器；修改 Python 服務或匯出清單後重啟服務。
 直接雙擊 HTML 不支援此載入方式。執行回放不需要 Node.js、npm 或額外 Python 套件。
+
+## 工作區操作（2026-11-29）
+
+左側先選比賽，再用搜尋、分析類型篩選事件。清單每次顯示 60 筆，可按「顯示更多片段」；
+「依名稱快速跳轉」仍可存取全部符合片段。無符合結果時保留目前回放。
+
+中央可播放、暫停、逐格、拖曳時間、改變速度與軌跡長度。點選球場球員或右側名單會聚焦
+該球員；姓名可另外開啟。「展開球場」暫時收起兩側，Esc 或還原按鈕可返回。
+球場取得焦點時，空白鍵播放／暫停，左右方向鍵逐格。上下翻轉只改變顯示。
+
+右側有戰術分析、球員、資料三個頁籤。分析圖層包含現有具名模式、持球掩護、動作量測、
+外部研究註解；數字是本片段的結果筆數。點選配合階段與下方階段時間軸可跳到來源影格，
+點角色會選取對應球員。速度圖直接呈現已匯出的 S2 motion_intervals，保留中斷；
+可點曲線或以 Tab／Enter 定位其中的來源區間。資料頁可點品質警告跳到來源位置。
+
+右上「已儲存報告」保留既有報告與選用 API 入口；沒有報告時明確顯示空狀態。
+此介面改版沒有新增 S3，也不會自動呼叫模型產生分析。詳細查核與設計決策見
+[使用者介面改版](ux-redesign.md)。
 
 ## 已儲存的本機分析報告
 
