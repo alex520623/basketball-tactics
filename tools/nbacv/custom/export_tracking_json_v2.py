@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 from collections import Counter
 
+from crowded_roles import MIN_PRESENCE, P_REF_MARGIN, TEAM_LIMIT, crowded_outliers
 from observed_recovery import recover_observations
 
 COURT_LENGTH_CM = 2865
@@ -164,6 +165,15 @@ def export_tracking(args):
             )
         accepted[tid] = valid_rows
 
+    crowded_excluded = []
+    if args.exclude_crowded_outliers:
+        roles = load_json(input_dir / "teams.json").get("roles", {})
+        p_ref = {tid: roles.get(str(tid), {}).get("p_ref") for tid in accepted}
+        for tid, evidence in crowded_outliers(accepted, track_teams, p_ref):
+            crowded_excluded.append({"source_track_id": tid, **evidence})
+            qa["excluded_crowded_outlier_positions"] += evidence["excluded_positions"]
+            del accepted[tid]
+
     recovered = {}
     if args.recover_observed:
         recovered = recover_observations(tracks, accepted, track_teams, load_json(input_dir / "tracks.json"),
@@ -279,6 +289,11 @@ def export_tracking(args):
             "Ball image coordinates are not court coordinates."
         ]
     }
+    if args.exclude_crowded_outliers:
+        report["crowded_outlier_rule"] = {"team_limit": TEAM_LIMIT, "p_ref_margin": P_REF_MARGIN,
+                                          "min_presence": MIN_PRESENCE}
+        report["crowded_outlier_tracks"] = crowded_excluded
+        report["warnings"].append("Tracks excluded as crowded-cluster outliers are listed in crowded_outlier_tracks.")
     if args.recover_observed:
         report["recovered_observations"] = sorted(recovered_observations, key=lambda item: (item["frame_index"], item["player_id"]))
     save_json(output_path, output)
@@ -306,6 +321,8 @@ if __name__ == "__main__":
     parser.add_argument("--input-dir", required=True)
     parser.add_argument("--anonymous-teams", action="store_true", help="Export cluster labels when jersey colors are unconfirmed")
     parser.add_argument("--recover-observed", action="store_true", help="Restore directly supported detections; do not interpolate")
+    parser.add_argument("--exclude-crowded-outliers", action="store_true",
+                        help="Drop a track whose p_ref clearly exceeds the rest of a cluster holding more than five people")
     parser.add_argument("--video", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--clip-id", default="clip_001")

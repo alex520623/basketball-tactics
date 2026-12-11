@@ -56,7 +56,7 @@ class NbacvRunner:
 
     def missing(self, profile):
         required = [self.python, self.upstream / "pyproject.toml", self.scripts / "export_tracking_json_v2.py",
-                    self.scripts / "observed_recovery.py",
+                    self.scripts / "observed_recovery.py", self.scripts / "crowded_roles.py",
                     self.upstream / "models/court_yolo11m_pose.pt", self.upstream / "models/wasb_basketball_best.pth.tar",
                     self.upstream / ("yolo11m.pt" if profile == "baseline" else "yolo11x.pt")]
         if profile == "botsort-reid":
@@ -105,7 +105,7 @@ class NbacvRunner:
             options = ["--anonymous-teams"] if job["team0"] == "unknown" else []
             run([self.scripts / "export_tracking_json_v2.py", "--input-dir", artifacts, "--video", video,
                  "--output", directory / OUTPUTS["tracking"], "--clip-id", job["id"],
-                 "--source-video", job["name"], "--team0-id", "B" if job["team0"] == "B" else "A", "--recover-observed", *options])
+                 "--source-video", job["name"], "--team0-id", "B" if job["team0"] == "B" else "A", "--recover-observed", "--exclude-crowded-outliers", *options])
 
 
 class VideoJobs:

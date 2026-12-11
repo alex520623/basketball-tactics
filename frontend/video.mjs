@@ -20,6 +20,23 @@ async function json(url, options = {}) {
   return body;
 }
 
+export function crowdedFrames(clip) {
+  return clip.frames.filter(frame => {
+    const counts = {};
+    for (const player of frame.players) counts[player.team_id] = (counts[player.team_id] ?? 0) + 1;
+    return Object.values(counts).some(count => count > 5);
+  }).length;
+}
+
+export function coverageText(clip, job) {
+  const parts = [`${job?.entry.frame_count ?? clip.frames.length} 幀 · ${job?.positions ?? 0} 筆球員定位。`];
+  if (job?.recovered_positions) parts.push(`其中 ${job.recovered_positions} 筆由原始偵測補回。`);
+  const crowded = crowdedFrames(clip);
+  if (crowded) parts.push(`${crowded} 幀同一分群超過五人，可能混入裁判或分群錯誤，請對照原片。`);
+  parts.push("沒有可靠觀測的影格保留缺值。");
+  return parts.join(" ");
+}
+
 function upload(file, profile, team0, update) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -306,8 +323,7 @@ export function createVideoUI({state, updateEntries, openClip, seek, model}) {
     const job = jobs.get(clipId);
     legend.replaceChildren(...[...byId("team-legend").children].map(team => team.cloneNode(true)));
     const summary = byId("video-coverage");
-    const restored = job?.recovered_positions ? ` 其中 ${job.recovered_positions} 筆由原始偵測補回。` : "";
-    summary.textContent = `${job?.entry.frame_count ?? state.clip.frames.length} 幀 · ${job?.positions ?? 0} 筆球員定位。${restored} 沒有可靠觀測的影格保留缺值。`;
+    summary.textContent = coverageText(state.clip, job);
     const downloads = question.querySelector(".video-downloads");
     downloads.replaceChildren();
     for (const [kind, label] of [["tracking","下載 Exporter V2"], ["qa","下載品質報告"]]) {
