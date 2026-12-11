@@ -324,9 +324,8 @@ export function renderS2(state,index,seek) {
   $("candidate-switch").hidden=total<2;
   $("stage-title").textContent=c.name;
   $("stage-subtitle").textContent=playVariant(c);
-  const badge=$("stage-pending"),note=pendingNote(c);
-  badge.textContent="待確認";
-  $("stage-pending-tip").textContent=note;
+  // Badge text follows the user's annotation (annotations.mjs); the tip explains why it is pending.
+  $("stage-pending-tip").textContent=pendingNote(c);
   const date=$("match-description").textContent.split(" · ")[0];
   $("s2-breadcrumb").textContent=[$("match-title").textContent,date,"event "+clip.source_event.event_id].join(" · ");
   for(const b of $("named-play-roles").children){b.classList.toggle("is-actor",actors.has(b.dataset.playerId));b.setAttribute("aria-pressed",String(b.dataset.playerId===state.selected));}

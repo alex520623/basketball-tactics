@@ -312,7 +312,7 @@ export function boxCrossesLine(box,{a,b}) {
 export function timelineChip(startMs,nextMs,durationMs) {
   return {left:100*startMs/durationMs,width:100*((nextMs??durationMs)-startMs)/durationMs};
 }
-const unmeasuredStepDescriptions = {
+export const unmeasuredStepDescriptions = {
   "低位無球接應配置": "{receiver} 在低位站位。",
   "雙高位與雙底角成形": "{post_a} 與 {post_b} 站在高位，{corner_a} 與 {corner_b} 分站底角。",
   "高位接應線索": "{post} 在高位接應。",
@@ -337,13 +337,18 @@ const unmeasuredStepDescriptions = {
   "原掩護者順下": "{roller} 向籃框順下。",
 };
 
+// Role map used by step sentences; Horns' high-post receiver comes from its entry measurement.
+export function stepRoles(candidate) {
+  return {...candidate.roles,post:{player_id:candidate.measurements.find(m=>m.key==="entry_separation")?.other_player_id}};
+}
+
 export function stepDescription(clip,candidate,span) {
   const detail=courtStep(clip,candidate,span.start)?.metrics[0];
   const name=id=>clip.players.find(player=>player.player_id===id)?.last_name || id;
   if(!detail){
     const template=unmeasuredStepDescriptions[span.label];
     if(!template)return "";
-    const roles={...candidate.roles,post:{player_id:candidate.measurements.find(m=>m.key==="entry_separation")?.other_player_id}};
+    const roles=stepRoles(candidate);
     const keys=[...template.matchAll(/\{(\w+)\}/g)].map(([,key])=>key);
     return keys.every(key=>roles[key]?.player_id)?template.replace(/\{(\w+)\}/g,(_,key)=>name(roles[key].player_id)):"";
   }

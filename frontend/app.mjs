@@ -5,6 +5,8 @@ import { createWorkbench, playTitle, displayClipLabel, playRoles, courtStep, bal
 import { createNamedLLM } from "/named-llm.mjs";
 import { createWorkstation, setupS2, renderS2, setPlayButton } from "/workstation.mjs";
 import { createVideoUI } from "/video.mjs";
+import { createAnnotationUI } from "/annotations.mjs";
+import { createPredictionUI } from "/prediction.mjs";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("court"), ctx = canvas.getContext("2d");
@@ -17,7 +19,7 @@ const state = { manifest: null, clip: null, cursor: 0, playing: false, selected:
   namedPlays: null, namedPlayError: "", namedPlayId: null, namedPackets:null,namedReviews:null,namedPacketError:"",namedLLMError:"" };
 const palette = ["#2667b3", "#c66a30", "#52788b", "#ad7155"];
 let ui = null;
-let namedLLM = null, workstation = null, videoUI = null;
+let namedLLM = null, workstation = null, videoUI = null, annotationUI = null, predictionUI = null;
 const controls = ["show-trails", "flip-y", "timeline", "reset", "previous", "play", "next", "speed", "trail-window", "clear-selection"];
 const colorFor = id => state.colors.get(id) ?? "#758180";
 const nameFor = p => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.player_id;
@@ -62,7 +64,10 @@ function tick(now) {
   if (!state.playing) return;
   const delta = state.lastTick === null ? 0 : now - state.lastTick;
   state.lastTick = now;
-  setTime(state.cursor + delta * Number(byId("speed").value), false);
+  const next = state.cursor + delta * Number(byId("speed").value);
+  const stop = predictionUI?.stopAt(state.cursor, next) ?? null;
+  if (stop !== null) { setTime(stop); return; }
+  setTime(next, false);
   if (state.cursor >= state.clip.timeline.duration_ms) pause();
   else state.raf = requestAnimationFrame(tick);
 }
@@ -789,6 +794,8 @@ function render() {
   draw(index);
   ui?.frame(index);
   workstation?.frame(index);
+  annotationUI?.frame(index);
+  predictionUI?.frame(index);
 }
 
 async function fetchJson(url, signal, withDigest = false) {
@@ -996,6 +1003,8 @@ ui = createWorkbench({ state, loadClip, seek: setTime, render, workstation,
   runs: annotationRuns, patternNames: NAMED_PATTERN_NAMES });
 namedLLM=createNamedLLM({state,seek:setTime,render});
 setupS2({state,render});
+annotationUI = createAnnotationUI({state, seek:setTime, render});
+predictionUI = createPredictionUI({state, seek:setTime, render, play:() => { if (!state.playing) togglePlay(); }});
 videoUI = createVideoUI({state, seek:setTime, openClip:loadClip, model:namedLLM.model, updateEntries(entries) {
   if (!state.manifest) return;
   const existing = state.manifest.clips.filter(entry => entry.source_kind === "video");

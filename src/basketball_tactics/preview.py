@@ -9,6 +9,7 @@ import shutil
 import sys
 from urllib.parse import parse_qs, urlsplit
 
+from basketball_tactics.annotations import AnnotationError, AnnotationStore
 from basketball_tactics.llm import ReviewError, ReviewService
 from basketball_tactics.local_llm import LocalReviewService
 from basketball_tactics.video_jobs import MAX_UPLOAD, NbacvRunner, VideoJobs
@@ -31,7 +32,7 @@ def video_byte_range(value, size):
 
 
 def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=None, review_service=None,
-                  local_review_service=None, video_jobs=None) -> ThreadingHTTPServer:
+                  local_review_service=None, video_jobs=None, annotation_store=None) -> ThreadingHTTPServer:
     if data_dir is None:
         if video_jobs is None:
             raise ValueError("Video-only mode requires a video service")
@@ -58,7 +59,9 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
               "/manual-review.mjs": (assets / "manual-review.mjs", "text/javascript; charset=utf-8"),
               "/video.mjs": (assets / "video.mjs", "text/javascript; charset=utf-8"),
               "/workstation.mjs": (assets / "workstation.mjs", "text/javascript; charset=utf-8"),
-              "/pass-options.mjs": (assets / "pass-options.mjs", "text/javascript; charset=utf-8")}
+              "/pass-options.mjs": (assets / "pass-options.mjs", "text/javascript; charset=utf-8"),
+              "/annotations.mjs": (assets / "annotations.mjs", "text/javascript; charset=utf-8"),
+              "/prediction.mjs": (assets / "prediction.mjs", "text/javascript; charset=utf-8")}
     if manifest_path is not None:
         routes["/data/manifest.json"] = (manifest_path, "application/json; charset=utf-8")
     ids, paths = set(), set()
@@ -134,6 +137,8 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
             raise ValueError(f"Preview file missing or exceeds the 10 MiB limit: {path.name}")
     service = review_service or ReviewService(root, manifest, env_file=env_file or assets.parent / ".env")
     local_service = local_review_service or LocalReviewService(root, manifest)
+    frame_counts = {e["clip_id"]: e["frame_count"] for e in manifest["clips"]
+                    if isinstance(e.get("clip_id"), str) and type(e.get("frame_count")) is int and e.get("named_play_path")}
 
     class Handler(BaseHTTPRequestHandler):
         def do_HEAD(self):
@@ -202,6 +207,30 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
             video_jobs.require_active(match[1])
             self._json(200, result)
 
+        def _annotation_post(self, route):
+            if annotation_store is None:
+                self._json(404, {"error": {"code": "annotations_disabled", "message": "標註功能未啟用。"}})
+                return
+            try:
+                if not self._same_origin():
+                    raise ReviewError("origin_rejected", "僅接受本機工作區送出的標註。", 403)
+                if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    raise ReviewError("invalid_content_type", "請以 JSON 送出標註。", 415)
+                lengths = self.headers.get_all("Content-Length", [])
+                if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
+                        or self.headers.get("Transfer-Encoding") is not None or not 0 < int(lengths[0]) <= 16384):
+                    raise ReviewError("invalid_request", "標註內容長度不符。", 400)
+                self.connection.settimeout(10)
+                body = json.loads(self.rfile.read(int(lengths[0])))
+                add = annotation_store.add_annotation if route == "/api/annotations" else annotation_store.add_prediction
+                self._json(201, add(body, frame_counts))
+            except ReviewError as exc:
+                self._json(exc.status, {"error": {"code": exc.code, "message": str(exc)}})
+            except AnnotationError as exc:
+                self._json(400, {"error": {"code": "invalid_annotation", "message": str(exc)}})
+            except (ValueError, UnicodeError, TimeoutError, OSError):
+                self._json(400, {"error": {"code": "invalid_request", "message": "標註格式不符，未儲存。"}})
+
         def do_POST(self):
             if not self._host_allowed():
                 self._json(403, {"error": {"code": "host_rejected", "message": "Loopback host required"}})
@@ -214,6 +243,9 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                     self._json(exc.status, {"error": {"code": exc.code, "message": str(exc)}})
                 except (ValueError, UnicodeError, TimeoutError):
                     self._json(400, {"error": {"code": "invalid_request", "message": "影片或問題的請求格式不符。"}})
+                return
+            if url.path in ("/api/annotations", "/api/predictions"):
+                self._annotation_post(url.path)
                 return
             facts_only = url.path == "/api/local-llm/facts"
             local = facts_only or url.path == "/api/local-llm/analyze"
@@ -268,6 +300,15 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                 return
             if route == "/api/local-llm/status":
                 self._json(200, local_service.status(), head_only)
+                return
+            if route == "/api/annotations":
+                if annotation_store is None:
+                    self._json(404, {"error": {"code": "annotations_disabled", "message": "標註功能未啟用。"}}, head_only)
+                    return
+                try:
+                    self._json(200, annotation_store.read(), head_only)
+                except (AnnotationError, ValueError, OSError):
+                    self._json(500, {"error": {"code": "annotations_unreadable", "message": "標註檔無法讀取；未覆寫原檔。"}}, head_only)
                 return
             if route.startswith("/api/llm/"):
                 try:
@@ -375,12 +416,15 @@ def main(argv: list[str] | None = None) -> int:
     project = Path(__file__).resolve().parents[2]
     parser.add_argument("--video-tools", type=Path, default=project / ".tools" / "nbacv")
     parser.add_argument("--video-dir", type=Path, default=project / "outputs" / "video-jobs")
+    parser.add_argument("--annotations", type=Path, default=project / "outputs" / "annotations" / "annotations-v1.json",
+                        help="Local JSON file for confirmations and prediction answers (append-only)")
     parser.add_argument("--env-file", type=Path, default=Path(__file__).resolve().parents[2] / ".env",
                         help="Local OpenAI key/model settings; never exposed by HTTP")
     args = parser.parse_args(argv)
     try:
         jobs = VideoJobs(args.video_dir, NbacvRunner(args.video_tools))
-        with create_server(None if args.video_only else args.data_dir, args.port, env_file=args.env_file, video_jobs=jobs) as server:
+        with create_server(None if args.video_only else args.data_dir, args.port, env_file=args.env_file, video_jobs=jobs,
+                           annotation_store=AnnotationStore(args.annotations)) as server:
             print(f"Local preview: http://127.0.0.1:{server.server_port}/", flush=True)
             print("Only viewer assets, this export and explicit LLM review routes are served. Press Ctrl+C to stop.", flush=True)
             server.serve_forever()
