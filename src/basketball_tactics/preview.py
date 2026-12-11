@@ -57,7 +57,8 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
               "/named-llm.mjs": (assets / "named-llm.mjs", "text/javascript; charset=utf-8"),
               "/manual-review.mjs": (assets / "manual-review.mjs", "text/javascript; charset=utf-8"),
               "/video.mjs": (assets / "video.mjs", "text/javascript; charset=utf-8"),
-              "/workstation.mjs": (assets / "workstation.mjs", "text/javascript; charset=utf-8")}
+              "/workstation.mjs": (assets / "workstation.mjs", "text/javascript; charset=utf-8"),
+              "/pass-options.mjs": (assets / "pass-options.mjs", "text/javascript; charset=utf-8")}
     if manifest_path is not None:
         routes["/data/manifest.json"] = (manifest_path, "application/json; charset=utf-8")
     ids, paths = set(), set()

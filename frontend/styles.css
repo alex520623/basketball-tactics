@@ -515,3 +515,20 @@ body.lean .ai-highlights{margin-top:12px}
 body.lean .ai-highlight{grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:10px}
 body.lean .ai-highlight p{display:block;-webkit-line-clamp:unset;color:var(--text)}
 body.lean .ai-evidence li{margin:3px 0}
+/* Pass options (geometry-only ranking of the holder's teammates) */
+.pass-board{margin:0 0 14px;padding:12px 14px;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;font-size:12px;color:var(--text)}
+.pass-board[hidden]{display:none}
+.pass-board-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.pass-board-head strong{font-size:13px}.pass-board-head span{color:var(--muted);font-size:11px}
+.pass-holder{margin:0 0 6px;color:var(--muted)}.pass-board-empty{margin:0 0 6px;color:var(--muted);line-height:1.5}
+.pass-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pass-option{display:grid;gap:3px;padding:6px 7px;border:1px solid var(--line);border-radius:6px}
+.pass-option.top{border-color:var(--accent);background:#F2B33D12}.pass-option.blocked{opacity:.6}
+.pass-option-title{display:flex;align-items:center;gap:7px}.pass-option-rank{width:17px;height:17px;border-radius:50%;display:grid;place-content:center;font-size:11px;border:1px solid var(--muted)}
+.pass-option.top .pass-option-rank{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.pass-option-name{font-weight:600;margin-right:auto}.pass-option-score{font-variant-numeric:tabular-nums;color:var(--muted)}.pass-option.top .pass-option-score{color:var(--accent)}
+.pass-option-bar{display:block;height:3px;background:var(--line);border-radius:2px;overflow:hidden}.pass-option-bar i{display:block;height:100%;background:var(--accent)}
+.pass-option-facts{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.pass-board-note{margin:8px 0 0;color:var(--quiet);font-size:10.5px;line-height:1.5}
+.pass-jump{padding:2px 0;font-size:12px}
+.pass-rank{font-weight:700;pointer-events:none}
+.video-source .pass-toggle{display:none}

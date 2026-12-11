@@ -90,6 +90,7 @@ export function createWorkstation({state,render}) {
 }
 import {courtStep, playRoles, analysisIntervals, placeCourtLabels, stepPlainText} from "./workbench.mjs";
 import {trailSegments} from "./model.mjs";
+import {passOptions, nearestHolderFrame, optionFacts} from "./pass-options.mjs";
 
 const MIN_STEP_TRAIL_MS=1500;
 
@@ -176,6 +177,7 @@ export function renderS2(state,index,seek) {
   document.body?.classList.toggle("s2-named",!!c);
   if(!c){
     root.__s2=null;
+    if($("pass-board"))$("pass-board").hidden=true;
     $("candidate-switch").hidden=true;
     $("stage-kicker").textContent=state.clip?.source_video?"影片軌跡回放":"球場回放";
     $("stage-title").textContent=$("match-title").textContent;
@@ -308,6 +310,7 @@ export function renderS2(state,index,seek) {
     shown.set(p.player_id,{g,q});
   }
   for(const [id,g] of cache.players)if(!shown.has(id))g.setAttribute("display","none");
+  drawPassOptions(state,{clip,frame,index,side,offenseTeam:c.offense_team_id,layer:layers.passes,map,el,inset,markerRadius,pixelsPerFoot,half,height,seek});
   layers.ball.replaceChildren();
   const ball=ballDisplayPoint(frame,displayPoints,markerRadius,Math.max(.31,4/pixelsPerFoot));
   if(ball){
@@ -329,6 +332,68 @@ export function renderS2(state,index,seek) {
   for(const b of $("named-play-roles").children){b.classList.toggle("is-actor",actors.has(b.dataset.playerId));b.setAttribute("aria-pressed",String(b.dataset.playerId===state.selected));}
   for(const selection of viewSelection(half))document.querySelector(`[data-view-half="${selection.half}"]`).setAttribute("aria-pressed",String(selection.pressed));
   return true;
+}
+const lastName=(clip,id)=>{const m=clip.players.find(v=>v.player_id===id);return m?.last_name||m?.jersey||id;};
+
+// Pass options overlay and board. Geometry only; see pass-options.mjs for the rule.
+export function passBoardModel(clip,frame,index,side,sideTeam) {
+  const result=passOptions(frame,{side,sideTeam});
+  if(!result.holder)return {holder:null,options:[],jump:nearestHolderFrame(clip.frames,index)};
+  return {holder:{id:result.holder.player_id,name:lastName(clip,result.holder.player_id)},jump:null,
+    options:result.options.map(o=>({...o,name:lastName(clip,o.player_id),jersey:clip.players.find(v=>v.player_id===o.player_id)?.jersey??"",facts:optionFacts(o)}))};
+}
+
+function drawPassOptions(state,{clip,frame,index,side,offenseTeam,layer,map,el,inset,markerRadius,pixelsPerFoot,half,height,seek}) {
+  layer.replaceChildren();
+  const board=document.getElementById("pass-board");
+  if(!state.showPasses){if(board)board.hidden=true;return;}
+  const model=passBoardModel(clip,frame,index,side,offenseTeam);
+  if(model.holder){
+    const from=map(frame.players.find(p=>p.player_id===model.holder.id));
+    for(const o of [...model.options].reverse()){
+      const to=map(o);
+      if(half&&(to.y<0||to.y>height))continue;
+      const s=inset(from,to,markerRadius+.3,markerRadius+.3);
+      if(!s)continue;
+      const top=o.rank===1&&!o.blocked;
+      el("line",{class:"pass-line"+(top?" top":"")+(o.blocked?" blocked":""),"data-rank":o.rank,"data-player-id":o.player_id,
+        x1:s.a.x,y1:s.a.y,x2:s.b.x,y2:s.b.y,stroke:top?"var(--accent)":"var(--text)","stroke-width":top?.3:.14,
+        "stroke-dasharray":o.blocked?".3 .35":"none",opacity:top?1:o.blocked?.35:.6,"stroke-linecap":"round"},layer);
+      const mid={x:(s.a.x+s.b.x)/2,y:(s.a.y+s.b.y)/2},r=Math.max(.7,9/pixelsPerFoot);
+      el("circle",{class:"pass-rank-dot",cx:mid.x,cy:mid.y,r,fill:top?"var(--accent)":"var(--surface)",stroke:top?"none":"var(--text)","stroke-width":.08},layer);
+      const t=el("text",{class:"pass-rank",x:mid.x,y:mid.y+r*.38,"text-anchor":"middle",fill:top?"var(--on-accent)":"var(--text)"},layer,String(o.rank));
+      t.style.setProperty("font-size",r*1.1+"px");
+    }
+  }
+  if(board)renderPassBoard(board,model,seek,clip);
+}
+
+function renderPassBoard(board,model,seek,clip) {
+  board.hidden=false;
+  const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+  const head=node("div","pass-board-head");head.append(node("strong","","傳球選項"),node("span","","依防守位置評分"));
+  const children=[head];
+  if(!model.holder){
+    children.push(node("p","pass-board-empty","這一格看不出持球者：球離最近球員 3 ft 以上，可能正在傳球或投籃。"));
+    if(model.jump!==null){
+      const b=node("button","text-button pass-jump","跳到最近的持球畫面");b.type="button";
+      b.onclick=()=>seek(clip.frames[model.jump].t_ms);children.push(b);
+    }
+  }else{
+    children.push(node("p","pass-holder",`持球：${model.holder.name}（由球距推定）`));
+    const list=node("ol","pass-list");
+    for(const o of model.options){
+      const li=node("li","pass-option"+(o.rank===1&&!o.blocked?" top":"")+(o.blocked?" blocked":""));li.dataset.playerId=o.player_id;
+      const title=node("div","pass-option-title");
+      title.append(node("span","pass-option-rank",String(o.rank)),node("span","pass-option-name",`${o.name}${o.jersey?" #"+o.jersey:""}`),
+        node("span","pass-option-score",o.blocked?"路線被封阻":Math.round(o.score*100)+" 分"));
+      const bar=node("span","pass-option-bar");const fill=node("i");fill.style.width=Math.round(o.score*100)+"%";bar.append(fill);
+      li.append(title,bar,node("span","pass-option-facts",o.facts.join(" · ")));list.append(li);
+    }
+    children.push(list);
+  }
+  children.push(node("p","pass-board-note","只看位置：不含投籃能力、時機與防守意圖；攻擊方向為推定。分數高代表空間較大，不代表已證實是更好的選擇。"));
+  board.replaceChildren(...children);
 }
 export function setupS2({state,render}) {
   const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e;};
@@ -352,9 +417,14 @@ export function setupS2({state,render}) {
   for(const [value,label] of [[true,"半場"],[false,"全場"]]){
     const b=node("button","",label);b.type="button";b.dataset.viewHalf=String(value);b.onclick=()=>{$("half-court").checked=value;render();};views.append(b);
   }
-  tools.append(views);heading.append(tools);
+  const passes=node("button","pass-toggle","傳球選項");passes.type="button";passes.id="pass-toggle";passes.setAttribute("aria-pressed","false");
+  passes.title="依防守位置替持球者的四個傳球對象評分";
+  passes.onclick=()=>{state.showPasses=!state.showPasses;passes.setAttribute("aria-pressed",String(state.showPasses));render();};
+  tools.append(views,passes);heading.append(tools);
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.id="s2-svg";svg.setAttribute("role","img");svg.setAttribute("aria-label","球場與戰術步驟");svg.setAttribute("hidden","");svg.setAttribute("tabindex","0");
   svg.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();$("play").click();}if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();$(e.key==="ArrowLeft"?"previous":"next").click();}});wrap.append(svg);
+  // Shown above the AI coach so it never covers players on the court.
+  const board=node("section","pass-board");board.id="pass-board";board.hidden=true;board.setAttribute("aria-label","傳球選項");$("inspector-analysis").prepend(board);
   // Kept for the video view legend; hidden for tactical replays.
   const key=node("details","court-key");
   const keyButton=node("summary","","?");keyButton.setAttribute("aria-label","球場圖例");
@@ -507,7 +577,7 @@ export function courtTrailLines(clip,c,index,map) {
   }
   return lines;
 }
-export const S2_LAYER_ORDER=["trails","geometry","defense","offense","actors","ball","labels"];
+export const S2_LAYER_ORDER=["trails","geometry","passes","defense","offense","actors","ball","labels"];
 export function displayPlayerPoints(frame,offenseTeamId,radius) {
   const offense=frame.players.filter(p=>p.team_id===offenseTeamId);
   return frame.players.map(p=>{
