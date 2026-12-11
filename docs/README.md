@@ -13,6 +13,9 @@ S3 儲存解讀及具名戰術辨識原型，尚未驗證戰術語意準確率�
 | [擴充戰術候選](extended-play-recognition.md) | v2 停用 Elevator，加入六類配合規則與真實 Chicago 候選 |
 | [十場固定規則掃描](multi-game-pattern-scan.md) | 新增十場完整掃描、六類展示候選、來源核對與啟動 |
 | [具名配合解讀與提問](named-llm-review.md) | 二十個候選證據包、六份有引用的對話解讀、戰術問題匯出與啟動 |
+| [手動 LLM 回答貼回](manual-llm-roundtrip.md) | 不帶規則名稱的網頁匯出、問題與版本綁定、JSON 貼回、引用連動與本機保存 |
+| [Ollama 自動分析](local-llm.md) | Qwen3 8B 本機安裝、網頁直接分析與提問、來源核對、持久快取及實測限制 |
+| [影片前處理](video-preprocessing.md) | nbacv 安裝、影片上傳轉 Exporter V2 與 2D 回放、四種追蹤選項、品質報告與排錯 |
 | [整套戰術標註查核](named-play-data.md) | 外部標註取得結果、缺少的資料與索取草稿 |
 | [需求與簡報比較](requirements.md) | 來源摘要、兩版差異、階段範圍與需求對照 |
 | [系統架構與分工](architecture.md) | Backend／Frontend 邊界、資料流程與技術建議 |
@@ -26,12 +29,14 @@ S3 儲存解讀及具名戰術辨識原型，尚未驗證戰術語意準確率�
 
 ## 目前開發狀態
 
-更新日期：2026-11-29。
+更新日期：2026-12-11。
 
 - Backend 可串流解析 SportVU 單場並匯出指定 event 的 JSON 0.2.0。
 - Frontend 可回放真實片段，支援時間控制、球員選取、軌跡與品質警告。
 - S2 有動作量測、多人掩護候選與具名戰術規則；S3 有可追溯影格的儲存解讀與選用 API 介面。
-- Windows 開發版本：Python 194 個測試與 JavaScript 40 個測試通過；這些工程檢查不代表戰術準確率。
+- 新增本機 Ollama 分析：網頁可直接分析與提問；輸入不帶規則戰術名稱，回答核對來源與引用，手動 JSON 功能收進進階資料。
+- 新增影片前處理：短影片經 nbacv 轉為 Exporter V2、品質報告與 2D 回放，可在同一工作區提問；球座標保留為 null，不進入 S2 規則。
+- Windows 開發版本（2026-12-11）：PowerShell 執行 Python 215 項通過、39 項因本機缺少 SportVU 原始樣本略過；JavaScript 75 項通過。這些工程檢查不代表戰術準確率。
 - 程式與文件由 GitHub 開發分支同步；原始比賽及匯出集合仍在本機，macOS 與其他電腦待實測。
 
 開始開發請先閱讀 [README](../README.md)、[資料管理](../data/README.md) 與對應功能文件。
