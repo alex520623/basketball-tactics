@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {s2View,s2Focus} from "../frontend/workstation.mjs";
+import {s2View,s2Focus,stepScene} from "../frontend/workstation.mjs";
 const base=new URL("../outputs/named-llm-reviews-20261130/",import.meta.url);
 function sample(id){return [JSON.parse(readFileSync(new URL("clips/"+id+".json",base))),JSON.parse(readFileSync(new URL("named-plays/"+id+".json",base))).candidates.find(c=>c.pattern==="chicago")];}
 test("basket-facing display rotates both basket hypotheses without changing source positions",()=>{
@@ -61,26 +61,18 @@ test("SVG renderer consumes real frames and emits labels and actors without sour
    const players=flatten(svg).filter(e=>e.attributes.class==="player-marker");
    const offense=new Set(clip.frames[stage.frame_index].players.filter(p=>p.team_id===c.offense_team_id).map(p=>p.player_id));
    const ordered=flatten(svg);
-   const active=s2Focus(clip,c,stage.frame_index);
+   const scene=stepScene(clip,c,stage.frame_index);
    const names=ordered.filter(e=>e.attributes.class==="actor-label");
-   assert.deepEqual(new Set(names.map(e=>e.attributes["data-player-id"])),active.ids);
+   assert.equal(scene.actors.length,2,"every Chicago step names its two actors");
+   assert.deepEqual(new Set(names.map(e=>e.attributes["data-player-id"])),new Set(scene.actors));
    assert.ok(names.every(e=>e.textContent===clip.players.find(p=>p.player_id===e.attributes["data-player-id"]).last_name));
-   assert.ok(!ordered.some(e=>["role-label","label-leader","label-capsule","next-label"].includes(e.attributes.class)));
+   const words=ordered.filter(e=>e.textContent&&!e.children.length&&e.attributes.class!=="jersey-text");
+   assert.ok(words.length<=2,"at most two text labels on the court");
+   assert.ok(!words.some(e=>/\d/.test(e.textContent)),"no distances, P numbers or step names on the court");
+   assert.ok(!ordered.some(e=>["role-label","label-leader","label-capsule","next-label","distance-hit","distance-label"].includes(e.attributes.class)));
    const trailOwners=new Set(ordered.map(e=>e.attributes["data-trail-player"]).filter(Boolean));
-   assert.deepEqual(trailOwners,active.ids);
-   const tooltip=get("court-distance-tooltip"),hits=ordered.filter(e=>e.attributes.class==="distance-hit");
-   assert.equal(hits.length,active.step?.metrics.length??0);
-   assert.equal(tooltip.hidden,true);
-   hits.forEach((hit,i)=>{
-     const {metric}=active.step.metrics[i];
-     const time=(clip.frames[metric.end_frame_index].t_ms/1000).toFixed(2);
-     const caption=`${metric.value.toFixed(2)} ${metric.unit} · ${time}s`;
-     hit.onpointerenter();
-     assert.equal(tooltip.hidden,false);
-     assert.equal(tooltip.textContent,caption);
-     hit.onpointerleave();
-     assert.equal(tooltip.hidden,true);
-   });
+   assert.deepEqual(trailOwners,new Set(scene.trails));
+   assert.match(svg.attributes["aria-label"],new RegExp("步驟 "+(scene.stepIndex+1)));
    for(const attack of players.filter(e=>offense.has(e.attributes["data-player-id"])))
      for(const defender of players.filter(e=>!offense.has(e.attributes["data-player-id"])))
        assert.ok(ordered.indexOf(attack)>ordered.indexOf(defender),"defenders cannot paint over any offensive marker (0% occlusion)");

@@ -88,7 +88,7 @@ export function createWorkstation({state,render}) {
     for(const b of document.querySelectorAll('#named-review-content [data-frame-index]'))b.setAttribute('aria-current',String(Number(b.dataset.frameIndex)===index));
   }};
 }
-import {courtStep, playRoles, analysisIntervals, placeCourtLabels} from "./workbench.mjs";
+import {courtStep, playRoles, analysisIntervals, placeCourtLabels, stepPlainText} from "./workbench.mjs";
 import {trailSegments} from "./model.mjs";
 
 const MIN_STEP_TRAIL_MS=1500;
@@ -102,6 +102,70 @@ export function s2Focus(clip,candidate,index) {
   return {step, ids:new Set(step?.metrics.flatMap(({metric})=>[metric.player_id,metric.other_player_id]).filter(Boolean) ?? [])};
 }
 
+const canAnimate=()=>typeof window!=="undefined"&&typeof window.setTimeout==="function"&&typeof window.requestAnimationFrame==="function";
+
+function stepPair(detail) {
+  const runner=detail.runner??detail.metric.player_id;
+  return [runner,[detail.metric.player_id,detail.metric.other_player_id].find(id=>id!==runner)].filter(Boolean);
+}
+
+// Per-step court annotations derived only from source positions at the step key frames.
+export function stepScene(clip,c,index) {
+  const spans=analysisIntervals(clip,"named",c);
+  const stepIndex=spans.findIndex(s=>index>=s.start&&index<=s.end);
+  const scene={stepIndex,span:spans[stepIndex]??null,count:spans.length,actors:[],trails:[],marks:[]};
+  if(stepIndex<0)return scene;
+  const span=spans[stepIndex],next=spans[stepIndex+1];
+  const pos=(frame,id)=>{const p=clip.frames[frame]?.players.find(v=>v.player_id===id);return p?{x:p.x,y:p.y}:null;};
+  const middle=(frame,[a,b])=>{const p=pos(frame,a),q=pos(frame,b);return p&&q?{x:(p.x+q.x)/2,y:(p.y+q.y)/2}:null;};
+  const detail=courtStep(clip,c,index)?.metrics[0];
+  const upcoming=next?courtStep(clip,c,next.start)?.metrics[0]:null;
+  if(!detail){
+    if(!upcoming)return scene;
+    const [lead,other]=stepPair(upcoming);
+    scene.actors=[lead,other].filter(Boolean);
+    for(const [id,tone] of [[lead,"accent"],[other,"light"]]){
+      const from=pos(index,id),to=pos(next.start,id);
+      if(from&&to)scene.marks.push({kind:"route",tone,player:id,from,to,end:"arrow"});
+    }
+    if(upcoming.action==="screen"){const spot=pos(next.start,upcoming.screener);if(spot)scene.marks.push({kind:"spot",at:spot});}
+    return scene;
+  }
+  const pair=stepPair(detail);
+  scene.actors=pair;
+  scene.trails=detail.action==="screen"?pair.slice(0,1):pair;
+  if(detail.action==="screen")scene.marks.push({kind:"screen"});
+  const a=pos(index,pair[0]),b=pos(index,pair[1]);
+  if(a&&b)scene.marks.push({kind:"link",from:a,to:b});
+  if(detail.action==="screen"&&upcoming){
+    const meet=middle(next.start,stepPair(upcoming));
+    if(a&&meet)scene.marks.push({kind:"route",tone:"accent",player:pair[0],from:a,to:meet,end:"diamond"});
+  }
+  if(detail.action==="handoff"){const meet=middle(span.start,pair);if(meet)scene.marks.push({kind:"handoff",at:meet});}
+  return scene;
+}
+
+export function playVariant(c) {
+  const variant=c.variant.startsWith(c.name)?c.variant.slice(c.name.length).trim():c.variant;
+  return variant.replace(/接續/gu," → ");
+}
+
+export function pendingNote(c) {
+  const contact=c.measurements.some(m=>/screen|handoff|gap/u.test(m.key));
+  return contact?"追蹤座標只能確認兩人靠近，是否實際發生掩護接觸仍需人工核對":"追蹤座標只能確認跑位與間距，戰術意圖仍需人工核對";
+}
+
+function stepName(span) {
+  return (span.displayName??span.label).replace(/^[①②③④⑤]/u,"");
+}
+
+export function courtAriaLabel(clip,c,index) {
+  const scene=stepScene(clip,c,index);
+  if(!scene.span)return `${c.name}，配合步驟之外，${(clip.frames[index].t_ms/1000).toFixed(2)} 秒`;
+  const sentence=stepPlainText(clip,c,scene.span);
+  return `${c.name}，步驟 ${scene.stepIndex+1}／${scene.count} ${stepName(scene.span)}${sentence?"："+sentence:""}`;
+}
+
 export function renderS2(state,index,seek) {
   const $=id=>document.getElementById(id);
   const c=state.namedPlays?.candidates.find(v=>v.candidate_id===state.namedPlayId);
@@ -109,181 +173,199 @@ export function renderS2(state,index,seek) {
   if(!root)return false;
   root.toggleAttribute("hidden",!c);$("court").hidden=!!c;
   $("stage-pending").hidden=!c;
+  document.body?.classList.toggle("s2-named",!!c);
   if(!c){
+    root.__s2=null;
+    $("candidate-switch").hidden=true;
     $("stage-kicker").textContent=state.clip?.source_video?"影片軌跡回放":"球場回放";
     $("stage-title").textContent=$("match-title").textContent;
     $("stage-subtitle").textContent=state.clip?.source_video?"匿名追蹤 · 進攻方向未確認":"";
-    $("s2-breadcrumb").textContent=$("match-title").textContent;
-    $("s2-date").textContent=state.clip?.source_video?"影片 · Exporter V2":"SportVU 追蹤";
+    $("s2-breadcrumb").textContent=[$("match-title").textContent,state.clip?.source_video?"影片 · Exporter V2":"SportVU 追蹤"].join(" · ");
     return false;
   }
-  const clip=state.clip, frame=clip.frames[index],roles=playRoles(c);
-  const {step,ids}=s2Focus(clip,c,index), spans=analysisIntervals(clip,"named",c);
-  const stageIndex=spans.findIndex(s=>s.start===step?.start),next=spans[stageIndex+1];
-  const half=$("half-court").checked, side=c.direction.basket_side;
+  const clip=state.clip,frame=clip.frames[index];
+  const scene=stepScene(clip,c,index),actors=new Set(scene.actors),trailIds=new Set(scene.trails);
+  const half=$("half-court").checked,side=c.direction.basket_side;
+  const width=half?54:98,height=half?41:54;
   const viewport=root.getBoundingClientRect();
-  const pixelsPerFoot=Math.max(1,Math.min(viewport.width/(half?54:98),viewport.height/(half?41:54)));
-  const markerRadius=Math.max(.85,(half?14:10)/pixelsPerFoot),labelSize=Math.max(.8,12/pixelsPerFoot);
+  const pixelsPerFoot=Math.max(1,Math.min(viewport.width/width,viewport.height/height));
+  const markerRadius=Math.max(.85,(half?14:10)/pixelsPerFoot),labelSize=Math.max(.8,13/pixelsPerFoot);
   root.style.setProperty("--svg-label-size",labelSize+"px");
-  root.style.setProperty("--svg-number-size",Math.max(.65,11/pixelsPerFoot)+"px");
+  root.style.setProperty("--svg-number-size",Math.max(.65,12/pixelsPerFoot)+"px");
   const map=p=>half?s2View(p,side):{x:p.x+2,y:p.y+2};
-  root.setAttribute("preserveAspectRatio","xMidYMid meet");
-  root.setAttribute("viewBox",half?"0 0 54 41":"0 0 98 54");
-  root.setAttribute("aria-label",c.name+" · "+(step?.label ?? "配合區間外")+" · "+(frame.t_ms/1000).toFixed(2)+" 秒");
-  root.replaceChildren();
-  const add=(tag,attrs={},text,parent=root)=>{
+  const el=(tag,attrs={},parent=root,text)=>{
     const e=document.createElementNS("http://www.w3.org/2000/svg",tag);
     for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));
     if(text!==undefined)e.textContent=text;parent.append(e);return e;
   };
-  const group=add("g",{class:"s2-annotations"});
-  const courtGroup=add("g",{class:"court-lines",transform:half?(side==="right"?"matrix(0 1 1 0 2 -55)":"matrix(0 -1 1 0 2 39)"):"translate(2 2)"});
-  for(const item of courtGeometry()){
-    const parent=item.mirror?add("g",{transform:"translate(94 0) scale(-1 1)"},undefined,courtGroup):courtGroup;
-    add(item.tag,{fill:"none",stroke:"var(--court-line)","stroke-width":.18,"stroke-opacity":1,...item.attrs,"data-court-feature":item.kind,"data-side":item.side??"center"},undefined,parent);
+  const key=[clip.clip_id,c.candidate_id,half].join("|");
+  let cache=root.__s2;
+  if(!cache||cache.key!==key){
+    root.replaceChildren();
+    root.setAttribute("preserveAspectRatio","xMidYMid meet");
+    root.setAttribute("viewBox",`0 0 ${width} ${height}`);
+    const courtGroup=el("g",{class:"court-lines",transform:half?(side==="right"?"matrix(0 1 1 0 2 -55)":"matrix(0 -1 1 0 2 39)"):"translate(2 2)"});
+    for(const item of courtGeometry()){
+      const parent=item.mirror?el("g",{transform:"translate(94 0) scale(-1 1)"},courtGroup):courtGroup;
+      el(item.tag,{fill:"none",stroke:"var(--court-line)","stroke-width":.16,"stroke-opacity":1,...item.attrs,"data-court-feature":item.kind,"data-side":item.side??"center"},parent);
+    }
+    const group=el("g",{class:"s2-annotations"}),layers={};
+    for(const name of S2_LAYER_ORDER)layers[name]=el("g",{"data-layer":name},group);
+    cache={key,layers,players:new Map(),marks:{},stepIndex:undefined,timer:0};
+    root.__s2=cache;
   }
-  root.append(group);
-  const layers={};
-  for(const name of S2_LAYER_ORDER)layers[name]=add("g",{"data-layer":name},undefined,group);
-  const displayPoints=displayPlayerPoints(frame,c.offense_team_id,markerRadius);
-
-  const at=id=>frame.players.find(p=>p.player_id===id);
-  const visible=displayPoints.filter(p=>!$("hide-defense").checked||p.team_id===c.offense_team_id);
-  const activePoints=visible.map(p=>({...map(p),id:p.player_id}));
-  const showNames=$("show-names").checked, showTrails=$("show-trails").checked;
-  const layout=s2LabelLayout(clip,c,index,{width:viewport.width,height:viewport.height,half,showNames,
-    hideDefense:$("hide-defense").checked,selected:state.selected,showTrails});
-  const tooltip=$("court-distance-tooltip");
-  tooltip.hidden=true;
-  const defs=add("defs"),mask=add("mask",{id:"trail-label-mask",maskUnits:"userSpaceOnUse"},undefined,defs);
-  add("rect",{x:0,y:0,width:98,height:54,fill:"white"},undefined,mask);
-  for(const box of layout.labels)add("rect",{x:box.x-.2,y:box.y-.2,width:box.w+.4,height:box.h+.4,fill:"black"},undefined,mask);
-  const trailGroup=add("g",{mask:"url(#trail-label-mask)"},undefined,layers.trails);
-  for(const line of layout.trailLines){
-    add("line",{"data-trail-player":line.playerId,x1:line.a.x,y1:line.a.y,x2:line.b.x,y2:line.b.y,
-      stroke:"var(--accent)","stroke-width":.2,opacity:line.opacity},undefined,trailGroup);
+  const {layers}=cache;
+  const stepChanged=cache.stepIndex!==scene.stepIndex,firstDraw=cache.stepIndex===undefined;
+  const animate=canAnimate()&&stepChanged&&!firstDraw;
+  if(animate&&state.animateStep&&!state.playing){
+    root.classList.add("step-jump");
+    window.clearTimeout(cache.timer);
+    cache.timer=window.setTimeout(()=>root.classList.remove("step-jump"),760);
   }
-  for(const line of courtScreenLines(clip,c,index,map,markerRadius))add("line",{class:"screen-mark",x1:line.a.x,y1:line.a.y,x2:line.b.x,y2:line.b.y,stroke:"var(--accent)","stroke-width":.35,"stroke-linecap":"round"},undefined,layers.geometry);
-  for(const {metric} of step?.metrics??[]){
-    if(!at(metric.player_id)||!at(metric.other_player_id))continue;
-    const a=map(at(metric.player_id)), b=map(at(metric.other_player_id));
-    const caption=metric.value.toFixed(2)+" "+metric.unit+" · "+(clip.frames[metric.end_frame_index].t_ms/1000).toFixed(2)+"s";
-    const endpoints={x1:a.x,y1:a.y,x2:b.x,y2:b.y};
-    add("line",{...endpoints,stroke:"var(--accent)","stroke-width":.12,"stroke-dasharray":".25 .25"},undefined,layers.geometry);
-    const hit=add("line",{...endpoints,class:"distance-hit",stroke:"transparent","stroke-width":12/pixelsPerFoot,
-      "pointer-events":"stroke",tabindex:0,"aria-label":caption},undefined,layers.labels);
-    const show=()=>{
-      const anchor=hit.getBoundingClientRect(),wrap=root.getBoundingClientRect();
-      tooltip.textContent=caption;
-      tooltip.style.left=(anchor.left+anchor.width/2-wrap.left)+"px";
-      tooltip.style.top=(anchor.top-wrap.top-8)+"px";
-      tooltip.hidden=false;
-    };
-    hit.onpointerenter=hit.onfocus=show;
-    hit.onpointerleave=hit.onblur=()=>{tooltip.hidden=true;};
-    hit.onclick=e=>e.stopPropagation();
+  state.animateStep=false;
+  cache.stepIndex=scene.stepIndex;
+  const marks=name=>{
+    const layer=layers[name],old=cache.marks[name];
+    if(old&&!stepChanged){old.replaceChildren();return old;}
+    if(old&&animate){old.setAttribute("class","step-marks leaving");window.setTimeout(()=>old.remove(),360);}
+    else if(old)layer.replaceChildren();
+    const g=el("g",{class:old&&animate?"step-marks entering":"step-marks"},layer);
+    if(old&&animate)window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>g.setAttribute("class","step-marks")));
+    cache.marks[name]=g;return g;
+  };
+  const trailGroup=marks("trails"),geometry=marks("geometry"),overlay=marks("labels");
+  for(const line of courtTrailLines(clip,c,index,map)){
+    if(!trailIds.has(line.playerId))continue;
+    el("line",{"data-trail-player":line.playerId,x1:line.a.x,y1:line.a.y,x2:line.b.x,y2:line.b.y,
+      stroke:"var(--accent)","stroke-width":.2,"stroke-linecap":"round",opacity:line.opacity},trailGroup);
   }
-  if(next&&stageIndex>=0){
-    const targetMetric=courtStep(clip,c,next.start)?.metrics[0]?.metric;
-    const source=step?.metrics[0]?.runner;
-    const target=targetMetric&&[targetMetric.player_id,targetMetric.other_player_id].find(id=>id!==source);
-    if(source&&at(source)&&at(target)){
-      const a=map(at(source)),b=map(clip.frames[next.start].players.find(p=>p.player_id===target)??at(target));
-      add("path",{d:`M ${a.x} ${a.y} L ${b.x} ${b.y}`,stroke:"var(--accent)",fill:"none","stroke-width":.14,"stroke-dasharray":".45 .35"},undefined,layers.geometry);
-      const angle=Math.atan2(b.y-a.y,b.x-a.x);
-      add("path",{d:`M ${b.x} ${b.y} l ${-Math.cos(angle-.5)} ${-Math.sin(angle-.5)} M ${b.x} ${b.y} l ${-Math.cos(angle+.5)} ${-Math.sin(angle+.5)}`,stroke:"var(--accent)","stroke-width":.14},undefined,layers.geometry);
-      add("path",{class:"next-target",d:`M ${b.x} ${b.y-.7} l .7 .7 -.7 .7 -.7 -.7 Z`,fill:"var(--accent)",opacity:.25,stroke:"var(--accent)","stroke-width":.1},undefined,layers.geometry);
-
+  const inset=(a,b,start,end)=>{
+    const d=Math.hypot(b.x-a.x,b.y-a.y)||1,ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
+    return d<=start+end?null:{a:{x:a.x+ux*start,y:a.y+uy*start},b:{x:b.x-ux*end,y:b.y-uy*end},ux,uy};
+  };
+  const diamond=(p,size,attrs)=>el("path",{d:`M ${p.x} ${p.y-size} L ${p.x+size} ${p.y} L ${p.x} ${p.y+size} L ${p.x-size} ${p.y} Z`,...attrs},geometry);
+  const extraRoutes=[];
+  for(const mark of scene.marks){
+    if(mark.kind==="screen"){
+      for(const line of courtScreenLines(clip,c,index,map,markerRadius))el("line",{class:"screen-mark",x1:line.a.x,y1:line.a.y,x2:line.b.x,y2:line.b.y,stroke:"var(--accent)","stroke-width":.35,"stroke-linecap":"round"},geometry);
+    }else if(mark.kind==="spot"){
+      const p=map(mark.at);
+      el("circle",{class:"screen-spot",cx:p.x,cy:p.y,r:markerRadius*1.9,fill:"none",stroke:"var(--text)","stroke-width":.1,"stroke-dasharray":".35 .3",opacity:.45},geometry);
+    }else if(mark.kind==="handoff"){
+      const p=map(mark.at),size=.6;
+      el("path",{class:"handoff-point",d:`M ${p.x} ${p.y-size} L ${p.x+size} ${p.y} L ${p.x} ${p.y+size} L ${p.x-size} ${p.y} Z`,fill:"var(--accent)",stroke:"var(--court)","stroke-width":.12},overlay);
+    }else if(mark.kind==="link"){
+      const s=inset(map(mark.from),map(mark.to),markerRadius+.2,markerRadius+.2);
+      if(s)el("line",{class:"actor-link",x1:s.a.x,y1:s.a.y,x2:s.b.x,y2:s.b.y,stroke:"var(--text)","stroke-width":.08,"stroke-dasharray":".25 .25",opacity:.55},geometry);
+    }else if(mark.kind==="route"){
+      const accent=mark.tone==="accent",color=accent?"var(--accent)":"var(--text)";
+      const end=mark.end==="diamond"?.9:.25;
+      const s=inset(map(mark.from),map(mark.to),markerRadius+.25,end);
+      if(!s)continue;
+      extraRoutes.push({a:s.a,b:s.b});
+      el("path",{class:accent?"route-mark":"route-mark light",d:`M ${s.a.x} ${s.a.y} L ${s.b.x} ${s.b.y}`,fill:"none",stroke:color,"stroke-width":accent?.16:.12,"stroke-dasharray":".55 .4","stroke-linecap":"round",opacity:accent?1:.5},geometry);
+      if(mark.end==="diamond"){
+        diamond(map(mark.to),.65,{class:"route-target",fill:"var(--court)",stroke:"var(--accent)","stroke-width":.14});
+      }else{
+        const {b,ux,uy}=s,size=.75,spread=.5;
+        const left={x:b.x-size*(ux*Math.cos(spread)-uy*Math.sin(spread)),y:b.y-size*(uy*Math.cos(spread)+ux*Math.sin(spread))};
+        const right={x:b.x-size*(ux*Math.cos(-spread)-uy*Math.sin(-spread)),y:b.y-size*(uy*Math.cos(-spread)+ux*Math.sin(-spread))};
+        el("path",{class:"route-head",d:`M ${left.x} ${left.y} L ${b.x} ${b.y} L ${right.x} ${right.y}`,fill:"none",stroke:color,"stroke-width":accent?.16:.12,"stroke-linecap":"round","stroke-linejoin":"round",opacity:accent?1:.5},geometry);
+      }
     }
   }
-  for(const p of visible){
+  const displayPoints=displayPlayerPoints(frame,c.offense_team_id,markerRadius);
+  const layout=s2LabelLayout(clip,c,index,{width:viewport.width,height:viewport.height,half,actors:scene.actors,extraRoutes,showTrails:trailIds.size>0});
+  const labels=new Map(layout.labels.map(box=>[box.playerId,box]));
+  const shown=new Map();
+  for(const p of displayPoints){
     const q=map(p);
-    if(half&&(q.y<0||q.y>41))continue;
-    const offense=p.team_id===c.offense_team_id,active=ids.has(p.player_id);
-    const selected=state.selected===p.player_id;
-    const playerLayer=offense?(active||selected?layers.actors:layers.offense):layers.defense;
-    const radius=offense?markerRadius:markerRadius*.65;
-    const player=add("g",{class:offense?"offense-player":"defense-player"},undefined,playerLayer);
-    if(active||selected)add("circle",{cx:q.x,cy:q.y,r:radius+.4,fill:"var(--accent)",opacity:.2},undefined,player);
-    if(selected)add("circle",{cx:q.x,cy:q.y,r:radius+.55,fill:"none",stroke:"var(--accent)","stroke-width":.14},undefined,player);
-    add("circle",{class:"player-marker","data-player-id":p.player_id,cx:q.x,cy:q.y,r:radius,
-      fill:offense?(active?"var(--accent)":"var(--text)"):"none",stroke:offense?"none":"var(--muted)",
-      "stroke-width":1.2/pixelsPerFoot,opacity:offense||selected?1:.35},undefined,player);
-    const meta=clip.players.find(v=>v.player_id===p.player_id);
-    add("text",{x:q.x,y:q.y+3.6/pixelsPerFoot,"text-anchor":"middle",
-      class:offense?"jersey-text":"jersey-text defense-number",fill:offense?"var(--on-accent)":"var(--text)"},
-      meta?.jersey??"",player);
+    if(half&&(q.y<0||q.y>height))continue;
+    const offense=p.team_id===c.offense_team_id,actor=offense&&actors.has(p.player_id);
+    let g=cache.players.get(p.player_id);
+    if(!g){g=el("g",{},layers.defense);cache.players.set(p.player_id,g);}
+    const layer=offense?(actor?layers.actors:layers.offense):layers.defense;
+    if(g.__layer!==layer){layer.append(g);g.__layer=layer;}
+    g.setAttribute("class","court-player "+(actor?"actor-player":offense?"offense-player":"defense-player"));
+    g.setAttribute("data-player-id",p.player_id);
+    g.setAttribute("display","inline");
+    g.style.transform=`translate(${q.x}px, ${q.y}px)`;
+    g.replaceChildren();
+    const radius=offense?markerRadius:markerRadius*.62;
+    if(actor)el("circle",{class:"actor-halo",cx:0,cy:0,r:radius+.6,fill:"var(--accent)",opacity:.18},g);
+    el("circle",{class:"player-marker","data-player-id":p.player_id,cx:0,cy:0,r:radius,
+      fill:actor?"var(--accent)":offense?"var(--offense-fill)":"none",stroke:offense?"none":"var(--defense-stroke)",
+      "stroke-width":1.2/pixelsPerFoot},g);
+    if(offense){
+      const meta=clip.players.find(v=>v.player_id===p.player_id);
+      el("text",{x:0,y:3.8/pixelsPerFoot,"text-anchor":"middle",class:"jersey-text",fill:actor?"var(--on-accent)":"var(--offense-ink)"},g,meta?.jersey??"");
+    }
+    const box=labels.get(p.player_id);
+    if(actor&&box){
+      const name=el("text",{x:box.x+box.w/2-q.x,y:box.y+box.h*.7-q.y,"text-anchor":"middle",class:"actor-label","data-player-id":p.player_id},g,box.text);
+      name.style.setProperty("font-size",box.fontSize+"px");
+    }
+    shown.set(p.player_id,{g,q});
   }
-  for(const box of layout.labels){
-    const name=add("text",{x:box.x+box.w/2,y:box.y+box.h*.7,"text-anchor":"middle",class:"actor-label",
-      "data-player-id":box.playerId},box.text,layers.labels);
-    name.style.setProperty("font-size",box.fontSize+"px");
-  }
+  for(const [id,g] of cache.players)if(!shown.has(id))g.setAttribute("display","none");
+  layers.ball.replaceChildren();
   const ball=ballDisplayPoint(frame,displayPoints,markerRadius,Math.max(.31,4/pixelsPerFoot));
-  if(ball){const p=map(ball);add("circle",{class:"ball-marker","data-owner-id":ball.ownerId??"",cx:p.x,cy:p.y,r:ball.r,fill:"var(--ball)",stroke:"var(--bg)","stroke-width":1/pixelsPerFoot},undefined,layers.ball);}
-  root.onclick=e=>{
-    const rect=root.getBoundingClientRect(),width=half?54:98,height=half?41:54,scale=Math.min(rect.width/width,rect.height/height);
-    const x=(e.clientX-rect.left-(rect.width-width*scale)/2)/scale,y=(e.clientY-rect.top-(rect.height-height*scale)/2)/scale;
-    const nearest=activePoints.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
-    state.selected=nearest&&Math.hypot(nearest.x-x,nearest.y-y)<1.5?nearest.id:null;
-    root.focus();
-    renderS2(state,index,seek);
-  };
-  $("stage-kicker").textContent="戰術辨識 · "+(state.namedPlays.candidates.indexOf(c)+1)+" / "+state.namedPlays.candidates.length;
-  $("stage-title").textContent=c.name;
-  $("stage-subtitle").textContent=c.variant.startsWith(c.name)?c.variant.slice(c.name.length).trim():c.variant;
-  const badge=$("stage-pending"),chicago=c.pattern==="chicago";
-  const badgeText=chicago?"掩護與交接需核對":"需影片核對";
-  if(badge.textContent!==badgeText){
-    badge.textContent=badgeText;
-    badge.title=chicago?"跑位和間距可由追蹤資料核對。掩護有沒有擋到人、球是不是手遞手交接，需看原片。":"依球員的跑位和間距比對，完整動作需看影片核對。";
+  if(ball){
+    const p=map(ball),owner=shown.get(ball.ownerId);
+    const parent=owner?owner.g:layers.ball,origin=owner?owner.q:{x:0,y:0};
+    el("circle",{class:"ball-marker","data-owner-id":ball.ownerId??"",cx:p.x-origin.x,cy:p.y-origin.y,r:ball.r,fill:"var(--ball)",stroke:"var(--bg)","stroke-width":1/pixelsPerFoot},parent);
   }
-
-  $("s2-breadcrumb").textContent=$("match-title").textContent+" · event "+clip.source_event.event_id;
-  $("s2-date").textContent=$("match-description").textContent.split(" · ")[0]+" · SportVU 追蹤";
-  for(const b of $("named-play-roles").children){b.classList.toggle("is-actor",ids.has(b.dataset.playerId));b.setAttribute("aria-pressed",String(b.dataset.playerId===state.selected));}
+  root.setAttribute("aria-label",courtAriaLabel(clip,c,index));
+  const total=state.namedPlays.candidates.length;
+  $("stage-kicker").textContent=total>1?`候選 ${state.namedPlays.candidates.indexOf(c)+1} / ${total}`:"";
+  $("candidate-switch").hidden=total<2;
+  $("stage-title").textContent=c.name;
+  $("stage-subtitle").textContent=playVariant(c);
+  const badge=$("stage-pending"),note=pendingNote(c);
+  badge.textContent="待確認";
+  $("stage-pending-tip").textContent=note;
+  const date=$("match-description").textContent.split(" · ")[0];
+  $("s2-breadcrumb").textContent=[$("match-title").textContent,date,"event "+clip.source_event.event_id].join(" · ");
+  for(const b of $("named-play-roles").children){b.classList.toggle("is-actor",actors.has(b.dataset.playerId));b.setAttribute("aria-pressed",String(b.dataset.playerId===state.selected));}
   for(const selection of viewSelection(half))document.querySelector(`[data-view-half="${selection.half}"]`).setAttribute("aria-pressed",String(selection.pressed));
   return true;
 }
 export function setupS2({state,render}) {
   const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e;};
-  document.body.classList.add("s2-design");
-  $("analysis-track").removeAttribute("aria-hidden");
+  document.body.classList.add("s2-design","lean");
+  $("analysis-track").setAttribute("aria-hidden","true");
   const workspace=document.querySelector(".replay-workspace"),panel=document.querySelector(".court-panel"),wrap=document.querySelector(".court-wrap");
   const heading=node("div","s2-title-row");
-  const title=node("div","");title.innerHTML='<p id="stage-kicker"></p><div class="s2-title"><h1 id="stage-title"></h1><span id="stage-pending" class="pending-badge" tabindex="0"></span></div><p id="stage-subtitle"></p>';
+  const title=node("div","s2-heading");
+  title.innerHTML='<div class="s2-kicker-row"><p id="stage-kicker"></p><button type="button" id="candidate-switch" class="text-button candidate-switch" hidden>下一個候選 ›</button></div>'+
+    '<div class="s2-title"><h1 id="stage-title"></h1><p id="stage-subtitle"></p><span class="pending-wrap"><span id="stage-pending" class="pending-badge" tabindex="0" aria-describedby="stage-pending-tip">待確認</span><span id="stage-pending-tip" class="pending-tip" role="tooltip"></span></span></div>';
   heading.append(title);workspace.prepend(heading);
-  const tools=node("div","s2-tools");
-  const display=node("details","s2-display");
-  const options=node("div","s2-display-options");
-  display.append(node("summary","","顯示"),options);
+  $("candidate-switch").addEventListener("click",()=>{
+    const select=$("named-play-select"),options=[...select.options];
+    if(options.length<2)return;
+    select.value=options[(options.findIndex(o=>o.value===select.value)+1)%options.length].value;
+    select.dispatchEvent(new Event("change"));
+  });
   $("show-names").checked=true;
-  options.append($("show-trails").closest("label"),$("show-names").closest("label"));
-  const defense=node("input","");defense.type="checkbox";defense.id="hide-defense";defense.onchange=render;
-  const defenseOption=node("label","","隱藏防守");defenseOption.prepend(defense);
-  const range=$("trail-window").closest("label");
-  range.firstChild.textContent="軌跡範圍 ";
-  options.append(defenseOption,range);
-  tools.append(display);
-  const views=node("div","segmented");
+  const tools=node("div","s2-tools");
+  const views=node("div","segmented");views.setAttribute("role","group");views.setAttribute("aria-label","球場範圍");
   for(const [value,label] of [[true,"半場"],[false,"全場"]]){
     const b=node("button","",label);b.type="button";b.dataset.viewHalf=String(value);b.onclick=()=>{$("half-court").checked=value;render();};views.append(b);
   }
   tools.append(views);heading.append(tools);
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.id="s2-svg";svg.setAttribute("role","img");svg.setAttribute("aria-label","球場與戰術步驟");svg.setAttribute("hidden","");svg.setAttribute("tabindex","0");
   svg.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();$("play").click();}if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();$(e.key==="ArrowLeft"?"previous":"next").click();}});wrap.append(svg);
-  const tip=node("div","court-distance-tooltip");tip.id="court-distance-tooltip";tip.hidden=true;
-  tip.setAttribute("role","tooltip");
+  // Kept for the video view legend; hidden for tactical replays.
   const key=node("details","court-key");
   const keyButton=node("summary","","?");keyButton.setAttribute("aria-label","球場圖例");
-  const legend=node("div","s2-legend");
-  legend.innerHTML='<span><i class="attack"></i>進攻</span><span><i class="defense"></i>防守</span><span><i class="ball"></i>球</span><span><i class="screen"></i>掩護</span><span><i class="route"></i>下一步路線</span>';
-  key.append(keyButton,legend);
-  wrap.append(tip,key);
-  workspace.append(panel,document.querySelector(".transport"));
+  key.append(keyButton,node("div","s2-legend"));
+  wrap.append(key);
+  const sequence=$("stage-sequence");sequence.setAttribute("role","group");
+  workspace.append(panel,sequence,document.querySelector(".transport"));
   const crumb=node("span","s2-crumb");crumb.id="s2-breadcrumb";$("toggle-library").after(crumb);
   const date=node("span","s2-date");date.id="s2-date";
   const top=document.querySelector(".topbar");top.append(date,document.querySelector(".game-clock"));
+  document.querySelector(".library-heading").after($("open-video-import"));
   const analysis=$("inspector-analysis");
   const roles=node("details","role-disclosure");
   const roleSummary=node("summary","","五人角色");
@@ -299,41 +381,54 @@ export function setupS2({state,render}) {
   quality.prepend(document.querySelector(".analysis-picker"),$("named-play-select").closest("label"));
   advanced.append(node("summary","","進階資料"),quality);
   analysis.append(roles,advanced);
-  const speeds=node("div","segmented speed-segments");
+  const speeds=node("div","segmented speed-segments");speeds.setAttribute("role","group");speeds.setAttribute("aria-label","播放速度");
   for(const value of [.5,1,2]){const b=node("button","",value+"×");b.type="button";b.setAttribute("aria-pressed",String(Number($("speed").value)===value));b.onclick=()=>{$("speed").value=String(value);$("speed").dispatchEvent(new Event("change"));for(const v of speeds.children)v.setAttribute("aria-pressed",String(v===b));};speeds.append(b);}
-  document.querySelector(".scrubber").after($("timeline-ruler"));
-  const transport=document.querySelector(".transport-controls");
-  const controls=node("div","s2-play-controls");controls.append($("reset"),$("previous-stage"),$("play"),$("next-stage"),document.querySelector(".timeline-labels"));transport.prepend(controls);transport.append(speeds);
-  $("reset").setAttribute("aria-label","從頭播放");$("reset").onclick=()=>{document.querySelector("#timeline").value="0";$("timeline").dispatchEvent(new Event("input"));if(!state.playing)$("play").click();};
+  const transport=document.querySelector(".transport");
+  const row=node("div","lean-transport");
+  const time=node("span","lean-time");time.append($("elapsed"),node("span","lean-time-sep"," / "),$("total-time"));
+  $("play").classList.add("round-play");setPlayButton($("play"),false);
+  row.append($("play"),document.querySelector(".scrubber"),time,speeds);
+  transport.prepend(row);
+  $("reset").setAttribute("aria-label","從頭播放");
 }
-export function s2LabelLayout(clip,c,index,{width,height,half=true,showNames=true,hideDefense=false,selected=null,showTrails=true}) {
-  const {step,ids}=s2Focus(clip,c,index),roles=playRoles(c),frame=clip.frames[index];
+export function setPlayButton(button,playing) {
+  button.textContent=playing?"❚❚":"▶";
+  button.setAttribute("aria-label",playing?"暫停":"播放");
+  button.dataset.playing=String(playing);
+}
+export function s2LabelLayout(clip,c,index,{width,height,half=true,showNames=true,hideDefense=false,selected=null,showTrails=true,actors=null,extraRoutes=[]}) {
+  const focus=s2Focus(clip,c,index),step=focus.step,ids=actors?new Set(actors):focus.ids,frame=clip.frames[index];
+  const roles=playRoles(c);
   const map=p=>half?s2View(p,c.direction.basket_side):{x:p.x+2,y:p.y+2};
   const scale=Math.max(1,Math.min(width/(half?54:98),height/(half?41:54)));
-  const radius=Math.max(.85,(half?14:10)/scale),fontSize=Math.max(.8,12/scale);
+  const radius=Math.max(.85,(half?14:10)/scale),fontSize=Math.max(.8,13/scale);
   const displayed=displayPlayerPoints(frame,c.offense_team_id,radius);
   const visible=displayed.filter(p=>(!hideDefense||p.team_id===c.offense_team_id)&&(!half||map(p).y>=0&&map(p).y<=41));
   const markers=visible.map(p=>{
-    const q=map(p),r=(p.team_id===c.offense_team_id?radius:radius*.65)+(p.player_id===selected?.5:ids.has(p.player_id)?.35:0)+.1;
+    const offense=p.team_id===c.offense_team_id;
+    const r=(offense?radius:radius*.65)+(p.player_id===selected?.5:offense&&ids.has(p.player_id)?.6:0)+.1;
+    const q=map(p);
     return {x:q.x-r,y:q.y-r,w:2*r,h:2*r,playerId:p.player_id};
   });
-  const trailLines=showTrails?courtTrailLines(clip,c,index,map):[];
-  const routes=[...courtScreenLines(clip,c,index,map,radius),...trailLines],requests=[];
-  const spans=analysisIntervals(clip,"named",c),i=spans.findIndex(s=>s.start===step?.start),next=spans[i+1];
-  const at=id=>frame.players.find(p=>p.player_id===id);
-  if(next&&i>=0){
-    const metric=courtStep(clip,c,next.start)?.metrics[0]?.metric,source=step?.metrics[0]?.runner;
-    const target=metric&&[metric.player_id,metric.other_player_id].find(id=>id!==source);
-    if(at(source)&&at(target)){
-      const a=map(at(source)),b=map(clip.frames[next.start].players.find(p=>p.player_id===target)??at(target));
-      routes.push({a,b});
+  const trailLines=showTrails?courtTrailLines(clip,c,index,map).filter(line=>ids.has(line.playerId)):[];
+  const routes=[...courtScreenLines(clip,c,index,map,radius),...trailLines,...extraRoutes],requests=[];
+  if(!actors){
+    const spans=analysisIntervals(clip,"named",c),i=spans.findIndex(s=>s.start===step?.start),next=spans[i+1];
+    const at=id=>frame.players.find(p=>p.player_id===id);
+    if(next&&i>=0){
+      const metric=courtStep(clip,c,next.start)?.metrics[0]?.metric,source=step?.metrics[0]?.runner;
+      const target=metric&&[metric.player_id,metric.other_player_id].find(id=>id!==source);
+      if(at(source)&&at(target)){
+        const a=map(at(source)),b=map(clip.frames[next.start].players.find(p=>p.player_id===target)??at(target));
+        routes.push({a,b});
+      }
     }
   }
   for(const p of visible){
-    if(!showNames||!ids.has(p.player_id)||requests.length===2)continue;
+    if(!showNames||!ids.has(p.player_id)||p.team_id!==c.offense_team_id||requests.length===2)continue;
     const meta=clip.players.find(v=>v.player_id===p.player_id);
     requests.push({text:courtPlayerName(meta,roles.get(p.player_id)?.player_name??""),cls:"actor-label",
-      isName:true,fontSize:meta?.last_name?.length>8?10.5/scale:fontSize,maxDistance:28/scale,
+      isName:true,fontSize:meta?.last_name?.length>8?11.5/scale:fontSize,maxDistance:28/scale,
       otherPoints:visible.filter(v=>v.player_id!==p.player_id).map(map),radius,playerId:p.player_id,anchor:map(p)});
   }
   const viewWidth=half?54:98,padding=Math.max(0,(width/scale-viewWidth)/2);

@@ -1,9 +1,9 @@
 import { validateManifest, validateClip, frameAtTime, pointFor, trailSegments,
   courtTransform, clockText, elapsedText, annotationAtFrame, annotationRuns, validateEvidence, validateLLMReview, validateSavedReview, filterClipEntries, validateTactics,
   validateTacticalPackets, validateTacticalReviews, validateNamedPlays, NAMED_PATTERN_NAMES, validateNamedPackets, validateNamedReviews } from "/model.mjs";
-import { createWorkbench, playTitle, displayClipLabel, playRoles, courtStep, ballColor } from "/workbench.mjs";
+import { createWorkbench, playTitle, displayClipLabel, playRoles, courtStep, ballColor, analysisIntervals } from "/workbench.mjs";
 import { createNamedLLM } from "/named-llm.mjs";
-import { createWorkstation, setupS2, renderS2 } from "/workstation.mjs";
+import { createWorkstation, setupS2, renderS2, setPlayButton } from "/workstation.mjs";
 import { createVideoUI } from "/video.mjs";
 
 const byId = id => document.getElementById(id);
@@ -47,7 +47,7 @@ function pause() {
   state.lastTick = null;
   cancelAnimationFrame(state.raf);
   videoUI?.pauseOriginal();
-  byId("play").textContent = "▶ 播放";
+  setPlayButton(byId("play"), false);
 }
 
 function setTime(time, shouldPause = true) {
@@ -74,7 +74,7 @@ function togglePlay() {
   if (state.cursor >= state.clip.timeline.duration_ms) state.cursor = 0;
   state.playing = true;
   state.lastTick = null;
-  byId("play").textContent = "❚❚ 暫停";
+  setPlayButton(byId("play"), true);
   state.raf = requestAnimationFrame(tick);
 }
 
@@ -767,7 +767,7 @@ function draw(frameIndex) {
 function render() {
   if (!state.clip) return draw(0);
   const index = frameAtTime(state.clip.frames, state.cursor), frame = state.clip.frames[index];
-  byId("timeline").value = String(state.cursor); byId("elapsed").textContent = elapsedText(state.cursor);
+  byId("timeline").value = String(state.cursor); byId("elapsed").textContent = (state.cursor / 1000).toFixed(2);
   byId("frame-counter").textContent = `影格 ${index + 1} / ${state.clip.frames.length}`;
   byId("period-label").textContent = frame.period === null ? "—" : frame.period <= 4 ? `Q${frame.period}` : `OT${frame.period - 4}`;
   byId("game-clock").textContent = clockText(frame.game_clock_s);
@@ -825,7 +825,7 @@ async function loadClip(clipId) {
     state.clip = null; state.cursor = 0; state.selected = null; state.rows.clear();
     byId("roster").replaceChildren();
     byId("match-title").textContent = "本機影片";
-    byId("elapsed").textContent = "00:00.00";
+    byId("elapsed").textContent = "0.00";
     byId("total-time").textContent = "—";
     byId("timeline").value = "0";
     status.textContent = "目前沒有啟用的片段。可匯入影片或恢復棄用項目。";
@@ -913,7 +913,7 @@ async function loadClip(clipId) {
     byId("match-description").textContent = clip.source_video ? "影片來源 · 匿名跑位" : `${clip.game?.game_date ?? "日期未知"} · event ${clip.source_event?.event_id ?? "—"} · 真實追蹤片段`;
     byId("duration-stat").textContent = `${(entry.duration_ms / 1000).toFixed(2)} s`;
     byId("frames-stat").textContent = String(clip.frames.length); byId("players-stat").textContent = `${clip.players.length} 位球員 · 球位置依觀測顯示`;
-    byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = elapsedText(clip.timeline.duration_ms);
+    byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = (clip.timeline.duration_ms / 1000).toFixed(2);
     buildRoster(); buildWarnings(); buildAnnotations(); buildEvidence(entry); buildTactics(entry); renderTacticalReview(); buildNamedPlays(entry); setEnabled(true);
     const preferred = state.namedPlays?.candidates.find(c=>c.name===byId("pattern-filter").value);
     if(preferred){state.namedPlayId=preferred.candidate_id;state.cursor=preferred.anchor.t_ms;byId("named-play-select").value=preferred.candidate_id;renderNamedPlayDetails();}
@@ -961,7 +961,7 @@ byId("tactics-select").addEventListener("change", event => {
 byId("show-named-play").addEventListener("change", render);
 byId("named-play-select").addEventListener("change", event => {
   state.namedPlayId = event.target.value; byId("show-named-play").checked = true; byId("show-tactics").checked = false;
-  renderNamedPlayDetails(); const c = currentNamedPlay(); if (c) setTime(c.stages[0].t_ms);
+  renderNamedPlayDetails(); const c = currentNamedPlay(); if (c) { state.animateStep = true; setTime(analysisIntervals(state.clip, "named", c)[0]?.startMs ?? c.stages[0].t_ms); }
 });
 byId("clip-search").addEventListener("input", () => {
   const selected = populateClipOptions(byId("clip-search").value);

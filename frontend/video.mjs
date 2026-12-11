@@ -1,4 +1,5 @@
 import {addLocalModelNotice} from './named-llm.mjs';
+import {setPlayButton} from './workstation.mjs';
 
 const byId = id => document.getElementById(id);
 const initialHeaders = {"X-Requested-With": "basketball-tactics"};
@@ -150,15 +151,15 @@ export function createVideoUI({state, updateEntries, openClip, seek, model}) {
     if (original && state.entry?.clip_id === sourceId) seek(Math.round(media.currentTime * 1000), false);
   });
   media.addEventListener("play", () => {
-    if (original) { byId("play").textContent = "❚❚ 暫停"; mediaStatus.textContent = ""; }
+    if (original) { setPlayButton(byId("play"), true); mediaStatus.textContent = ""; }
   });
-  media.addEventListener("pause", () => { if (original) byId("play").textContent = "▶ 播放"; });
+  media.addEventListener("pause", () => { if (original) setPlayButton(byId("play"), false); });
   media.addEventListener("error", () => {
     if (!sourceId || !media.error) return;
     mediaStatus.textContent = "瀏覽器無法播放這支原片。可下載原始影片，或切換到 2D 轉換結果。";
     if (original) {
       byId("play").disabled = true;
-      byId("play").textContent = "▶ 播放";
+      setPlayButton(byId("play"), false);
     }
   });
 

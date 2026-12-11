@@ -45,7 +45,7 @@ export function bindLocalQuestionControls({input,shortcuts,send,ready,analyze}){
     for(const [button,label] of labels){
       const busy=button===active;
       button.disabled=disabled||(button===send&&!input.value.trim());
-      button.textContent=busy?'分析中…':label;
+      if(!button.dataset?.iconOnly)button.textContent=busy?'分析中…':label;
       if(busy)button.setAttribute('aria-busy','true');
       else button.removeAttribute('aria-busy');
     }
@@ -95,6 +95,34 @@ const savedVerdicts={supported_candidate:'supports',identified_pattern:'supports
   unsupported_candidate:'does_not_support',no_clear_pattern:'does_not_support'};
 const sectionLabels={observations:'模型觀察',interpretations:'進攻跑位',defensive_response:'防守觀察',conditional_suggestions:'調整建議'};
 const shortcutsText=['解釋這段戰術','防守可以怎麼應對'];
+const DISTANCE=/(\d+(?:\.\d+)?)\s*(?:ft|英尺|呎)/gu;
+
+// Distances a sentence states; used to show each measured value only once per answer.
+export function statedValues(text){
+  return [...String(text).matchAll(DISTANCE)].map(([,value])=>Number(value).toFixed(2)+' ft');
+}
+
+// Picks two to four highlight rows: model sentences first, step facts only to fill.
+export function pickHighlights(candidates,fallback,{seen=[],min=2,max=4}={}){
+  const values=new Set(seen),texts=new Set(),rows=[];
+  const take=row=>{
+    const stated=statedValues(row.prose);
+    if(!row.prose||texts.has(row.prose)||stated.some(value=>values.has(value)))return false;
+    stated.forEach(value=>values.add(value));texts.add(row.prose);rows.push(row);return true;
+  };
+  for(const row of candidates){if(rows.length>=max)break;take(row);}
+  for(const row of fallback){
+    if(rows.length>=min)break;
+    if(rows.some(other=>other.ref.frame===row.ref.frame))continue;
+    take(row);
+  }
+  return rows;
+}
+
+export function verdictPresentation(intent,assessment){
+  if(intent===shortcutsText[1])return {text:'建議 · 推測',kind:'suggestion'};
+  return {text:verdictLabels[assessment]??'',kind:assessment??''};
+}
 
 export function evaluationMatchesReview(evaluation,review){
   if(!evaluation||!Object.hasOwn(verdictLabels,evaluation.assessment)||!evaluation.mismatches||Array.isArray(evaluation.mismatches)||typeof evaluation.mismatches!=='object')return false;
@@ -149,20 +177,39 @@ export function createNamedLLM({state,seek}) {
     }
   }catch{}
 
-  const input=$('named-question'),quick=node('div','s2-quick'),send=node('button','local-analyze-button','送出問題');
-  const shortcuts=shortcutsText.map(question=>{
-    const button=node('button','',question);button.type='button';button.dataset.question=question;return button;
+  const input=$('named-question'),quick=node('div','s2-quick'),send=node('button','local-analyze-button','');
+  const shortcuts=shortcutsText.map((question,index)=>{
+    const button=node('button','ai-shortcut',question);button.type='button';button.dataset.question=question;
+    button.dataset.icon=index?'defense':'explain';return button;
   });
   quick.append(...shortcuts);$('named-input-view').prepend(quick);
-  send.id='run-local-analysis';send.type='button';input.after(send);
+  send.id='run-local-analysis';send.type='button';send.dataset.iconOnly='true';send.setAttribute('aria-label','送出問題');input.after(send);
   const controls=bindLocalQuestionControls({input,shortcuts,send,analyze,
     ready:()=>!!packet()&&model.status.ready&&model.status.clipIds.includes(state.clip?.clip_id)});
-  addLocalModelNotice(model,send,input);
+  const connection=$('ai-connection');
+  model.subscribe(({ready,checking,reason})=>{
+    connection.dataset.state=ready?'ready':checking&&!reason?'checking':'offline';
+    connection.title=ready?'':reason;
+    const dot=node('span','ai-dot');dot.setAttribute('aria-hidden','true');
+    if(ready)connection.replaceChildren(dot,'本機模型已連線');
+    else if(checking&&!reason)connection.replaceChildren(dot,'正在確認本機模型…');
+    else{
+      const again=node('button','text-button ai-recheck','重新檢查');again.type='button';
+      again.addEventListener('click',()=>void model.check());
+      connection.replaceChildren(dot,'本機模型未啟動 · ',again);
+    }
+  });
 
   const history=$('ai-history'),historyList=$('ai-history-list'),result=$('named-review-content'),evidencePanel=$('ai-evidence');
   const status=$('local-analysis-status');
   function message(text='',kind=''){
     status.textContent=text;status.dataset.state=kind;
+    syncEmpty();
+  }
+  function syncEmpty(){
+    const empty=$('ai-empty');
+    empty.hidden=!!active||!!pending||!!status.textContent;
+    empty.textContent=packet()?'按上面的按鈕，AI 會依照這段跑位說明戰術；回答中的時間可以點，畫面會跳到那一刻':'這個片段沒有可分析的戰術資料，請從片段庫選擇有戰術辨識的片段。';
   }
   function button(text,onClick){
     const b=node('button','',text);b.type='button';b.addEventListener('click',onClick);return b;
@@ -197,6 +244,7 @@ export function createNamedLLM({state,seek}) {
       item.setAttribute('aria-pressed',String(active?.id==='saved'));item.disabled=!!pending;items.push(item);
     }
     historyList.replaceChildren(...(items.length?items:[node('p','ai-history-empty','還沒有回答')]));
+    history.closest('.ai-results-bar').hidden=!items.length;
   }
   async function openHistory(record){
     if(pending)return;
@@ -244,7 +292,7 @@ export function createNamedLLM({state,seek}) {
     const time=state.clip.frames[frame]?.t_ms;
     if(!Number.isFinite(time))return null;
     const label=(time/1000).toFixed(2);
-    const b=button(label+'s',()=>{state.selected=player??null;seek(time);});
+    const b=button(label+'s',()=>{state.selected=player??null;state.animateStep=true;seek(time);});
     b.className='ai-time evidence-time';b.dataset.frameIndex=String(frame);
     b.setAttribute('aria-label','跳到 '+label+' 秒');
     return b;
@@ -257,6 +305,7 @@ export function createNamedLLM({state,seek}) {
     }
   }
   function text(parts){return parts.map(part=>part.text).join('').trim();}
+  const withoutRoleTags=prose=>prose.replace(/\bP[1-5]\s*(?=[A-Z\u4e00-\u9fff])/gu,'');
   function firstSentence(prose){
     return prose.match(/^[^。！？]+[。！？]?/u)?.[0]??'';
   }
@@ -266,44 +315,49 @@ export function createNamedLLM({state,seek}) {
     const quoted=time.replace('.','\\.');
     return prose.replace(new RegExp('^'+quoted+'\\s*(?:s|秒)[，,]\\s*'),'');
   }
-  function renderHighlights(presentation,references,steps,evaluation,question){
+  function renderHighlights(presentation,references,steps,evaluation,question,seen){
     const root=$('ai-highlights');root.replaceChildren();
     const intent=answerIntent(question),explanation=intent===shortcutsText[0];
-    const order=explanation?['observations']:intent===shortcutsText[1]?
+    const order=explanation?['observations','interpretations']:intent===shortcutsText[1]?
       ['conditional_suggestions','defensive_response','observations','interpretations']:Object.keys(sectionLabels);
-    const rows=[],seen=new Set();
+    const candidates=[];
     for(const section of order){
       for(const item of presentation.sections[section]){
         const ref=references(item)[0];
         if(!ref)continue;
-        const prose=firstSentence(removeChipTime(text(item.text),ref)).replace(/\bP[1-5]\s+(?=[A-Z])/gu,'');
-        const condition=item.condition?firstSentence(text(item.condition)):'';
-        if(!prose||seen.has(prose))continue;
-        seen.add(prose);rows.push({prose,ref,condition});
-        if(rows.length===3)break;
+        const prose=withoutRoleTags(firstSentence(removeChipTime(text(item.text),ref)));
+        const condition=item.condition?firstSentence(text(item.condition)).replace(/[。；，]$/u,''):'';
+        candidates.push({prose:condition?condition+'：'+prose:prose,ref});
       }
-      if(rows.length===3)break;
     }
-    const minimum=explanation?Math.max(2,Math.min(3,steps.length)):2;
-    for(const [index,step] of steps.entries()){
-      if(rows.length>=minimum)break;
-      if(rows.some(row=>row.ref.frame===step.start))continue;
+    const fallback=steps.map((step,index)=>{
       const measure=step.measurements.find(m=>m.kind==='distance');
       const player=playerByBall(step,evaluation,index);
       const prose=measure?playerName(measure.player_id)+' 與 '+playerName(measure.other_player_id)+' 相距 '+measure.value.toFixed(2)+' ft。':
         player?'持球：'+player:'回看'+step.name+'的站位。';
-      rows.push({prose,ref:{frame:step.start,player:measure?.player_id}});
-    }
+      return {prose,ref:{frame:step.start,player:measure?.player_id}};
+    });
+    const rows=pickHighlights(candidates,fallback,{seen,min:explanation?Math.max(2,Math.min(3,steps.length)):2});
     if(explanation)rows.sort((a,b)=>a.ref.frame-b.ref.frame);
-    for(const {prose,ref,condition} of rows){
-      const row=node('li','ai-highlight');
-      const caption=node('p','',condition?condition.replace(/[。；，]$/u,'')+'：'+prose:prose);
-      row.append(caption);const time=chip(ref);if(time)row.append(time);
+    for(const {prose,ref} of rows){
+      const row=node('li','ai-highlight'),time=chip(ref);
+      if(time)row.append(time);
+      row.append(node('p','',prose));
       root.append(row);
     }
+    return rows.some(row=>row.prose.startsWith('持球：'));
   }
-  function renderEvidence(presentation,references,steps,evaluation){
+  function renderEvidence(presentation,references,steps,evaluation,holder){
     const root=$('named-review-sections');root.replaceChildren();
+    const limits=$('ai-limitations');limits.replaceChildren();
+    if(!debug){
+      const list=node('ul','');
+      for(const parts of presentation.limits){const item=node('li','',withoutRoleTags(text(parts)));list.append(item);}
+      if(holder)list.append(node('li','','「持球」是由該影格中距球小於 3 ft 的最近球員推定，不代表確認持球。'));
+      if(!list.children.length)list.append(node('li','','追蹤座標看不出身體接觸、傳球方式與防守責任。'));
+      limits.append(list);
+      return;
+    }
     for(const [index,step] of steps.entries()){
       const row=node('div','ai-evidence-step'),title=node('div','ai-evidence-step-title');
       title.append(node('strong','',step.name));const time=chip({frame:step.start});if(time)title.append(time);
@@ -324,7 +378,6 @@ export function createNamedLLM({state,seek}) {
       }
       root.append(detail);
     }
-    const limits=$('ai-limitations');limits.replaceChildren();
     if(presentation.limits.length){
       const list=node('ul','');
       for(const parts of presentation.limits){const item=node('li','');appendParts(item,parts);list.append(item);}
@@ -334,18 +387,20 @@ export function createNamedLLM({state,seek}) {
   function display(resetDisclosure=false){
     renderHistory();
     result.hidden=!active||!!pending;
+    syncEmpty();
     if(result.hidden)return;
     if(resetDisclosure)evidencePanel.open=false;
     const {review,ollama,question,bound}=active,evaluation=ollama?.evaluation;
     const clean=reviewPresentation(review,evaluation);
     const steps=stageFrames(),references=citationLookup(steps,bound);
     $('ai-result-intent').textContent=answerIntent(question);
-    const verdict=evaluation?.assessment??savedVerdicts[review.assessment];
+    const verdict=verdictPresentation(answerIntent(question),evaluation?.assessment??savedVerdicts[review.assessment]);
     const badge=$('ai-verdict');
-    badge.textContent=verdictLabels[verdict]??'';badge.dataset.assessment=verdict??'';badge.hidden=!badge.textContent;
-    $('named-review-summary').textContent=firstSentence(text(clean.summary))||'這次回答的結論無法核對。';
-    renderHighlights(clean,references,steps,evaluation,question);
-    renderEvidence(debug?reviewPresentation(review,evaluation,true):clean,references,steps,evaluation);
+    badge.textContent=verdict.text;badge.dataset.assessment=verdict.kind;badge.hidden=!badge.textContent;
+    const conclusion=withoutRoleTags(firstSentence(text(clean.summary)))||'這次回答的結論無法核對。';
+    $('named-review-summary').textContent=conclusion;
+    const holder=renderHighlights(clean,references,steps,evaluation,question,statedValues(conclusion));
+    renderEvidence(debug?reviewPresentation(review,evaluation,true):clean,references,steps,evaluation,holder);
     const omitted=$('ai-omitted');
     omitted.hidden=debug||!clean.omitted;
     omitted.textContent=clean.omitted?'已略過 '+clean.omitted+' 句無法核對的內容':'';
@@ -369,7 +424,7 @@ export function createNamedLLM({state,seek}) {
   async function analyze(question){
     const source=sourceKey(),p=packet(),task={question:answerIntent(question.trim())};
     pending=task;history.open=false;historyGeneration++;
-    message('分析中… '+task.question,'working');display();
+    message('正在分析『'+task.question+'』…','working');display();
     try{
       const bound=await buildManualRequest(p,question);
       if(source!==sourceKey()||pending!==task)return;

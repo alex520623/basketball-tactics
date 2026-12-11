@@ -147,14 +147,16 @@
 </dialog>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">開始分析一次配合</h2><button id="close-help" type="button" aria-label="關閉說明">✕</button></div><ol class="help-steps"><li><strong>選擇片段</strong><p>先選比賽，再用戰術或事件編號篩選。第一次可選「疑似戰術片段」。</p></li><li><strong>觀察球場</strong><p>播放、逐格查看，點選球員聚焦。藍色與橘色區分兩隊；標記數字為球衣背號。</p></li><li><strong>核對分析</strong><p>切換右側分析項目，點選角色、階段或時間軸，回到對應來源影格。P1–P5 與 H／S 等是系統推測的球員角色。</p></li></ol><p>空白鍵：播放／暫停（球場取得焦點時）<br>左右方向鍵：逐格（球場取得焦點時）<br>Esc：關閉對話框／離開展開球場</p><p class="research-hint">戰術辨識結果尚未與教練標註逐一比對；沒有結果不表示沒有戰術。各分析區都可展開查看判斷條件與限制。</p></dialog>
   <section id="named-llm-dialog" class="courtside-ai" aria-labelledby="named-llm-title">
-    <header class="ai-heading"><h2 id="named-llm-title">AI 解讀</h2><details id="ai-history"><summary>歷史</summary><div id="ai-history-list" class="ai-history-list"></div></details></header>
+    <header class="ai-heading"><h2 id="named-llm-title">AI 教練</h2><div id="ai-connection" class="ai-connection" role="status" aria-live="polite"></div></header>
     <div id="named-input-view" class="ai-composer">
-      <label for="named-question">自訂問題</label><textarea id="named-question" maxlength="2000" rows="2" placeholder="例如：弱側提早接應會怎樣？"></textarea>
+      <label class="sr-only" for="named-question">自訂問題</label><input id="named-question" type="text" maxlength="2000" autocomplete="off" placeholder="例如：弱側提早接應會怎樣？">
     </div>
-    <p id="local-analysis-status" class="local-analysis-status" role="status"></p>
+    <div id="local-analysis-status" class="local-analysis-status" role="status" aria-live="polite"></div>
+    <div class="ai-results-bar"><details id="ai-history" class="ai-history"><summary>歷史</summary><div id="ai-history-list" class="ai-history-list"></div></details></div>
+    <p id="ai-empty" class="ai-empty">按上面的按鈕，AI 會依照這段跑位說明戰術；回答中的時間可以點，畫面會跳到那一刻</p>
     <article id="named-review-content" class="ai-result" aria-labelledby="ai-result-intent" hidden>
-      <h3 id="ai-result-intent"></h3>
-      <div class="ai-conclusion"><span id="ai-verdict" class="ai-verdict"></span><p id="named-review-summary"></p></div>
+      <div class="ai-result-head"><h3 id="ai-result-intent"></h3><span id="ai-verdict" class="ai-verdict"></span></div>
+      <p id="named-review-summary" class="ai-summary"></p>
       <ul id="ai-highlights" class="ai-highlights" aria-label="解讀重點"></ul>
       <details id="ai-evidence" class="ai-evidence"><summary>查看依據</summary><div id="named-review-sections"></div><div id="ai-limitations"></div></details>
       <p id="ai-omitted" class="ai-omitted" hidden></p>

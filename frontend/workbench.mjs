@@ -200,15 +200,15 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
     $('track-hint').textContent=spans.length?'點選階段跳轉':'此分析項目沒有分段資料';
     if(!spans.length)root.append(node('span','track-no-data','完整軌跡可回放 · 尚無對應分析區間'));
     for(const [i,s] of spans.entries()) {
-      const step=node('button','sequence-step');step.type='button';step.title=s.label;step.dataset.frameIndex=String(s.start);
+      const step=node('button','sequence-step');step.type='button';step.dataset.frameIndex=String(s.start);step.setAttribute('aria-pressed','false');
       const title=node('span','step-label',(s.displayName??s.label).replace(/^[①②③④⑤]/u,""));
       const timestamp=node('span','step-time',`${(s.startMs/1000).toFixed(2)}s`);
       step.append(node('span','step-number',String(i+1)),title,timestamp);
       if(kind==="named"){
-        const description=stepDescription(state.clip,value,s);
+        const description=stepPlainText(state.clip,value,s);
         if(description)step.append(node("span","step-description",description));
       }
-      step.addEventListener('click',()=>{state.selected=s.playerId??null;seek(s.startMs);});sequence.append(step);
+      step.addEventListener('click',()=>{state.selected=s.playerId??null;state.animateStep=true;seek(s.startMs);});sequence.append(step);
       const b=node('span','track-segment');
       const geometry=timelineChip(s.startMs,spans[i+1]?.startMs,Math.max(1,state.clip.timeline.duration_ms));
       b.style.left=geometry.left+"%";b.style.width=geometry.width+"%";
@@ -238,7 +238,7 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
     if(!state.clip || isLoading)return;
     track();
     $('timeline').style.setProperty('--progress',state.cursor/Math.max(1,state.clip.timeline.duration_ms)*100+'%');
-    [...$('stage-sequence').children].forEach((b,i)=>b.setAttribute('aria-current',String(index>=spans[i].start&&index<=spans[i].end)));
+    [...$('stage-sequence').children].forEach((b,i)=>{const on=index>=spans[i].start&&index<=spans[i].end;b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-current',String(on));});
     $('current-stage').textContent=spans.find(s=>index>=s.start&&index<=s.end)?.label??'配合區間外';
     $('previous-stage').disabled=!spans.some(s=>s.startMs<state.cursor-1);$('next-stage').disabled=!spans.some(s=>s.startMs>state.cursor+1);
     const selected=state.clip.players.find(p=>p.player_id===state.selected), location=state.clip.frames[index].players.find(p=>p.player_id===state.selected);
@@ -354,6 +354,13 @@ export function stepDescription(clip,candidate,span) {
   if(action==="screen"&&detail.runner)return `${second} 掩護，${first} 繞出（相距 ${distance}）`;
   if(action==="handoff")return `${first} 與 ${second} 靠近（相距 ${distance}）`;
   return `${first} 與 ${second} 相距 ${distance}`;
+}
+
+// Step card sentence without measurement values; values are shown once elsewhere.
+export function stepPlainText(clip,c,span) {
+  const text=stepDescription(clip,c,span).replace(/（相距 [^）]*）/u,"");
+  const plain=/^(.+?) 與 (.+?) 相距 \S+ \S+$/u.exec(text);
+  return (plain?`${plain[1]} 與 ${plain[2]} 的相對位置`:text).replace(/[。．]$/u,"");
 }
 
 export function placeCourtLabels(requests, markers, routes, bounds) {
