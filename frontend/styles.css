@@ -464,7 +464,7 @@ body.lean .lean-time #total-time{font:inherit}
 body.lean .speed-segments{flex:none}
 body.lean .speed-segments button{font:12px var(--font-numeric)}
 body.lean.s2-named:not(.developer-mode) :is(.role-disclosure,.round8-advanced){display:none}
-@media(min-width:900px){body.lean .inspector{flex:0 0 400px;width:400px;max-width:400px}}
+@media(min-width:900px){body.lean .inspector{flex:0 0 400px;width:400px;max-width:400px}body.lean .replay-workspace{flex-basis:0}}
 body.lean .inspector-scroll{overflow:auto}
 body.lean .courtside-ai{padding:18px 0 16px}
 body.lean .ai-heading{margin-bottom:14px}
