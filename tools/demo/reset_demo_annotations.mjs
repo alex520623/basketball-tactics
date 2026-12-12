@@ -2,7 +2,8 @@
 //
 // Copies outputs/annotations/demo-seed.json to outputs/annotations/demo.json, so every run
 // starts from the same state: Chicago event 89 unconfirmed (confirmed live in step 5) and
-// two candidates already confirmed, so prediction mode has questions on other clips.
+// two candidates already confirmed, so prediction mode has questions on other clips. Seed
+// records carry demo_seed: true, which keeps them out of the annotation stats.
 // The real annotations file (annotations-v1.json) is never read or written.
 //
 // The seed is built from the candidates' own system predictions. It is rebuilt when missing,
@@ -38,7 +39,7 @@ export function buildDemoSeed(dataDir = DATA_DIR) {
     const c = readJson(join(dataDir, entry.named_play_path)).candidates.find(v => v.candidate_id === candidateId);
     if (!c) throw new Error(`找不到候選：${candidateId}`);
     return {clip_id: entry.clip_id, candidate_id: candidateId, system: systemPrediction(clip, c), answer: "yes",
-      corrected_pattern: null, note: SEED_NOTE, step_starts: null, roles: null, created_at: SEED_TIME};
+      corrected_pattern: null, note: SEED_NOTE, step_starts: null, roles: null, created_at: SEED_TIME, demo_seed: true};
   });
   return {schema_version: SCHEMA_VERSION, annotations, predictions: []};
 }

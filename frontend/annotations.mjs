@@ -51,8 +51,11 @@ export function annotationBody({clip, candidate, answer, correctedPattern, note,
     roles: roles && !same(roles, system.roles) ? roles : null};
 }
 
+// Demo seed records (demo_seed: true) still drive badges and prediction mode, but they are not
+// anyone's judgement, so they are left out of the counts and reported separately.
 export function annotationStats(records, predictions = []) {
-  const latest = [...latestAnnotations(records).values()];
+  const current = [...latestAnnotations(records).values()];
+  const latest = current.filter(r => !r.demo_seed);
   const count = answer => latest.filter(r => r.answer === answer).length;
   const yes = count("yes"), no = count("no"), unsure = count("unsure");
   const rows = new Map();
@@ -65,7 +68,7 @@ export function annotationStats(records, predictions = []) {
     .sort((a, b) => (a === "unsure") - (b === "unsure") || (a === "other") - (b === "other") || patternName(a).localeCompare(patternName(b)));
   const answered = predictions.length, right = predictions.filter(p => p.correct).length;
   return {
-    annotated: latest.length, yes, no, unsure,
+    annotated: latest.length, seeded: current.length - latest.length, yes, no, unsure,
     yesRate: latest.length ? yes / latest.length : null,
     decidedRate: yes + no ? yes / (yes + no) : null,
     editedSteps: latest.filter(r => r.step_starts).length, editedRoles: latest.filter(r => r.roles).length,
@@ -312,6 +315,7 @@ export function createAnnotationUI({state, seek, render}) {
     } else children.push(node("p", "", "還沒有標註。點戰術名稱旁的「待確認」開始。"));
     const download = node("a", "text-button", "下載原始標註 JSON"); download.href = "/api/annotations"; download.download = "annotations.json";
     children.push(node("p", "annotation-hint", "標註者只有你一人：數字代表你的判斷與系統是否一致，不是獨立驗證的準確率。"), download);
+    if (s.seeded) children.push(node("p", "annotation-hint", `另有 ${s.seeded} 筆展示用預設確認，只讓預測模式有題目，不計入以上統計。`));
     if (loadError) children.push(node("p", "annotation-error", loadError));
     stats.replaceChildren(...children);
   }

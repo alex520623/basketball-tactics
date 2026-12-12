@@ -80,3 +80,4 @@
 - 每筆作答包含：三個選項文字、正確索引、你的選擇、是否答對、暫停時間、作答時間，以及答案來源（confirmed／corrected／unconfirmed）。
 - 檔案版本不符或無法解析時，伺服器拒絕寫入，不會覆蓋原檔。
 - 統計視窗的「下載原始標註 JSON」可以下載完整檔案。
+- 展示用的 `outputs/annotations/demo.json` 由 `node tools/demo/reset_demo_annotations.mjs` 從 `demo-seed.json` 重設。種子裡的紀錄帶 `demo_seed: true`：徽章與預測模式照常使用，統計不計入，視窗下方另外註明筆數。同一候選之後若有新答案，就以新答案為準並計入統計。
