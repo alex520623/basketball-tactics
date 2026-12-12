@@ -14,6 +14,7 @@ import threading
 SCHEMA_VERSION = "1.0.0"
 PATTERNS = ("horns", "floppy", "elevator", "flex", "chicago", "spain_pnr", "princeton", "triangle", "motion")
 ANSWERS = ("yes", "no", "unsure")
+ANSWER_SOURCES = ("confirmed", "corrected", "unconfirmed")
 ID = re.compile(r"[A-Za-z0-9_-]{1,160}")
 PLAYER = re.compile(r"[A-Za-z0-9_-]{1,40}")
 ROLE = re.compile(r"[a-z0-9_]{1,40}")
@@ -89,7 +90,7 @@ def validate_annotation(body, frame_counts):
 
 def validate_prediction(body, frame_counts):
     _check(isinstance(body, dict), "作答格式不符")
-    expected = {"clip_id", "candidate_id", "options", "correct_index", "choice_index", "stop_ms", "response_ms"}
+    expected = {"clip_id", "candidate_id", "options", "correct_index", "choice_index", "stop_ms", "response_ms", "answer_source"}
     _check(set(body) == expected, "作答欄位不符")
     _check(isinstance(body["clip_id"], str) and body["clip_id"] in frame_counts, "找不到片段")
     _check(isinstance(body["candidate_id"], str) and ID.fullmatch(body["candidate_id"])
@@ -99,6 +100,7 @@ def validate_prediction(body, frame_counts):
            and all(isinstance(o, str) and 0 < len(o) <= MAX_OPTION for o in options), "選項格式不符")
     for key in ("correct_index", "choice_index"):
         _check(type(body[key]) is int and 0 <= body[key] < 3, "選項索引不符")
+    _check(body["answer_source"] in ANSWER_SOURCES, "答案來源不符")
     for key in ("stop_ms", "response_ms"):
         _check(type(body[key]) is int and 0 <= body[key] <= 24 * 3600 * 1000, "時間格式不符")
     return {**body, "correct": body["choice_index"] == body["correct_index"]}

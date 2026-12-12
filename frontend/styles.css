@@ -596,6 +596,9 @@ body.lean .ai-evidence li{margin:3px 0}
 .prediction-result.wrong{color:#ffb09f}
 .prediction-card .text-button{justify-self:end}
 body.prediction-pending .stage-sequence>.sequence-step:last-child :is(.step-label,.step-description){visibility:hidden}
+body.prediction-pending .stage-sequence>.sequence-step:nth-last-child(2) .step-description{visibility:hidden}
+.prediction-flag{margin:0;justify-self:start;padding:2px 8px;border:1px solid #6a5124;border-radius:999px;background:#30240f;color:#ffd28a;font-size:12px}
+.prediction-include[hidden]{display:none}
 body.prediction-pending .stage-sequence>.sequence-step:last-child::after{content:"？ 預測題";grid-column:2/-1;color:var(--muted);font-size:13px}
 body.prediction-pending #s2-svg :is(.route-mark,.route-head,.route-target,.screen-spot){display:none}
 body.prediction-pending #named-review-content{filter:blur(6px);pointer-events:none;user-select:none}

@@ -70,7 +70,7 @@ export function annotationStats(records, predictions = []) {
     decidedRate: yes + no ? yes / (yes + no) : null,
     editedSteps: latest.filter(r => r.step_starts).length, editedRoles: latest.filter(r => r.roles).length,
     confusion: {rows: [...rows.values()].sort((a, b) => patternName(a.pattern).localeCompare(patternName(b.pattern))), columns},
-    predictions: {answered, right, rate: answered ? right / answered : null,
+    predictions: {answered, right, rate: answered ? right / answered : null, unconfirmed: predictions.filter(p => p.answer_source === "unconfirmed").length,
       medianMs: answered ? [...predictions.map(p => p.response_ms)].sort((a, b) => a - b)[Math.floor((answered - 1) / 2)] : null},
   };
 }
@@ -296,7 +296,7 @@ export function createAnnotationUI({state, seek, render}) {
     item("排除「不確定」", s.yes + s.no ? `${percent(s.decidedRate)}（${s.yes} / ${s.yes + s.no}）` : "—");
     item("不是／不確定", `${s.no} / ${s.unsure}`);
     item("修改步驟邊界／角色", `${s.editedSteps} / ${s.editedRoles}`);
-    item("預測模式答對", s.predictions.answered ? `${percent(s.predictions.rate)}（${s.predictions.right} / ${s.predictions.answered}），作答時間中位數 ${(s.predictions.medianMs / 1000).toFixed(1)} 秒` : "尚未作答");
+    item("預測模式答對", s.predictions.answered ? `${percent(s.predictions.rate)}（${s.predictions.right} / ${s.predictions.answered}），作答時間中位數 ${(s.predictions.medianMs / 1000).toFixed(1)} 秒${s.predictions.unconfirmed ? `；其中 ${s.predictions.unconfirmed} 題答案未經確認` : ""}` : "尚未作答");
     const children = [head, summary];
     if (s.confusion.rows.length) {
       const table = node("table", "annotation-confusion"), caption = node("caption", "", "混淆情況：列為系統預測，欄為你的答案");

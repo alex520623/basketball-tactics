@@ -69,7 +69,8 @@ def test_invalid_annotations_are_rejected(tmp_path, changes):
 def test_prediction_answer_records_correctness(tmp_path):
     store = AnnotationStore(tmp_path / "a.json")
     record = store.add_prediction({"clip_id": CLIP, "candidate_id": CLIP + "-play-001", "options": ["A", "B", "C"],
-                                   "correct_index": 2, "choice_index": 0, "stop_ms": 18560, "response_ms": 2300}, FRAMES)
+                                   "correct_index": 2, "choice_index": 0, "stop_ms": 18560, "response_ms": 2300,
+                                   "answer_source": "corrected"}, FRAMES)
     assert record["correct"] is False
     assert store.read()["predictions"][0]["response_ms"] == 2300
 
@@ -122,7 +123,8 @@ def test_http_annotations_survive_a_server_restart(tmp_path):
         status, _ = call(instance, "POST", "/api/annotations", body(), {"X-Requested-With": "other"})
         assert status == 403
         status, record = call(instance, "POST", "/api/predictions", {"clip_id": CLIP, "candidate_id": CLIP + "-play-001",
-                              "options": ["A", "B", "C"], "correct_index": 1, "choice_index": 1, "stop_ms": 1, "response_ms": 1})
+                              "options": ["A", "B", "C"], "correct_index": 1, "choice_index": 1, "stop_ms": 1, "response_ms": 1,
+                              "answer_source": "unconfirmed"})
         assert status == 201 and record["correct"] is True
     finally:
         stop(instance, thread)
