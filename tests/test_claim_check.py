@@ -82,6 +82,10 @@ class ClaimCheckTest(unittest.TestCase):
         self.assertEqual(cc.baseline_rate("near", [9], p, track), round(1 / 3, 3))
         self.assertEqual(cc.baseline_rate("move", [45, 90], p, track), round(1 / 3, 3))
 
+    def test_no_evidence_hedges_but_off_ball_does_not(self):
+        self.assertNotIn(("unobservable_assertion", "overclaim"), verdicts(item("球權轉移至 Bee，但無接應成功證據。", ["f00045"])))
+        self.assertIn(("unobservable_assertion", "overclaim"), verdicts(item("Bee 作為無球接應者，隨後完成手遞手傳球。", ["f00045"])))
+
     def test_conditional_sentences_make_no_claim(self):
         self.assertEqual(verdicts({"observations": [{"text": "若 Cat 向外移動，Ant 與 Cat 會接近。", "evidence_ids": ["f00045"]}]}),
                          [("unchecked", "unchecked")])
