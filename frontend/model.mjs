@@ -4,7 +4,7 @@ const finite = value => typeof value === "number" && Number.isFinite(value);
 export const NAMED_PATTERN_NAMES = {horns:"Horns",floppy:"Floppy",elevator:"Elevator",flex:"Flex",chicago:"Chicago",spain_pnr:"Spain Pick-and-Roll",princeton:"Princeton",triangle:"Triangle",motion:"Motion"};
 
 export function validateManifest(manifest) {
-  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || !manifest.clips.length) {
+  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || (!manifest.clips.length && manifest.source_mode !== "video")) {
     throw new Error("無可用片段，或資料版本不是 0.2.0。");
   }
   const ids = new Set();

@@ -60,6 +60,10 @@ secrets.*
 *.pt
 *.pth
 *.onnx
+*.ckpt
+*.safetensors
+*.mkv
+*.webm
 
 # OS/editor local state
 .DS_Store

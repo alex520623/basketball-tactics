@@ -28,10 +28,10 @@ S1 已支援 SportVU 單場事件解析、標準化 JSON 匯出，以及 2D 球�
 本機最新展示集合可直接啟動（在專案目錄執行）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-llm-reviews-20261130 --port 8014
+.\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-llm-reviews-20261130 --port 8016
 ```
 
-開啟 `http://127.0.0.1:8014/`，先展開上方「片段庫」，在「篩選與快速跳轉」的戰術名稱選擇 Horns、Floppy、Flex、Chicago、Motion 或 Triangle，
+開啟 `http://127.0.0.1:8016/`，先展開上方「片段庫」，在「篩選與快速跳轉」的戰術名稱選擇 Horns、Floppy、Flex、Chicago、Motion 或 Triangle，
 可查看具名配合候選與來源階段。新版工作區將比賽／事件片段庫、球場與播放時間軸、
 分析／球員／資料分成三區；點選分析階段、角色或速度圖可回到對應來源影格。
 第二次改版提供可收合片段庫、可調寬面板、雙列戰術時間軸、與球場同步的解讀／提問及完整報告模式。
@@ -44,14 +44,33 @@ S1 已支援 SportVU 單場事件解析、標準化 JSON 匯出，以及 2D 球�
 右側「戰術解讀與提問」可閱讀六類各一份的已儲存解讀，點引用返回來源影格；
 Horns／Chicago／Floppy／Flex 的局部順序支持保留候選，Motion／Triangle 的整套體系命名證據不足。
 二十個展示候選皆可輸入自己的戰術想法，複製或下載含真實影格、十人取樣軌跡的提示詞與證據 JSON。
-本頁不會自動送出問題，查看與匯出不需要 API Key；新問題需貼到你使用的 LLM 才會得到回答。
+查看與匯出不需要 API Key。新版可按「分析這段戰術」或「送出問題」，直接呼叫本機 Ollama／Qwen3 8B，回覆核對引用後顯示於球場旁；需先啟動 Ollama 並備妥模型。
+本機操作、快取及品質限制見 [Ollama 自動分析](docs/local-llm.md)。不會自動改用雲端或付費 API。
 格式、重現與驗證見 [具名配合解讀與提問](docs/named-llm-review.md)。
+另保留 [手動 LLM 回答貼回](docs/manual-llm-roundtrip.md) 於「進階 → 手動匯入與外部工具」：網頁匯出移除規則戰術名稱、推測角色與步驟標籤，
+保留真實位置、時間和量測；可把 LLM 的 JSON 回答貼回或讀取檔案，核對目前問題、片段版本及引用後與球場連動。
+回答保留於目前瀏覽器，也可下載備份；既有解讀分開保留。格式與引用通過不代表戰術正確，選樣偏差仍存在。
+升級前已啟動的預覽程序需要重新啟動，以載入新增模組路由；舊版 Python 匯出格式仍保留。
 搜尋「LLM」可篩選原先附解讀的六個片段，點右上「已儲存報告」，切換掩護候選可看九份分析。
 解讀由本次 Codex 對話依證據包撰寫並儲存，查看與重播不呼叫模型 API；新片段不會自動產生解讀。
 其中六份支持保留為掩護候選，三份證據不足；此分布不是戰術準確率。
 搜尋「戰術原型」可看三場比賽的九個新示例。
 其中六個片段含九個候選，另三個是規則未找到候選的案例；後者不是已驗證的負例。
 來源、重現與限制見 [球場回放文件](docs/local-viewer.md)。這些產出不隨 clone 下載。
+
+## 影片上傳與戰術分析
+
+COURTSIDE 可在本機將短影片轉為 Exporter V2、品質報告和 2D 回放。影片片段與 SportVU 片段可在同一個片段庫開啟。
+
+```powershell
+Set-Location C:\Users\TraiLab007\MyProject\basket
+.\tools\nbacv\install.ps1 -Experiments
+.\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-llm-reviews-20261130 --port 8018
+```
+
+在 [本機工作區](http://127.0.0.1:8018/) 選「匯入影片」→「上傳並處理」→「觀看影片」。先播放原始比賽畫面，再切到「2D 轉換結果」核對同一時間的跑位。預設使用 Baseline；
+可下載 Exporter V2 與品質報告。啟動 Ollama 並備妥 `qwen3:8b` 後，在右側選「分析跑位」，再從「解讀」點時間引用。
+安裝前提、支援格式、可選實驗、輸出欄位及排錯見 [nbacv 影片整合](docs/video-preprocessing.md)。
 
 ## 專案結構
 

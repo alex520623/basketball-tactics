@@ -1,0 +1,4 @@
+# Stage 1 Windows compatibility fixes from teammate's conversation
+supervision==0.27.0
+sentencepiece==0.2.3
+protobuf

@@ -1,14 +1,17 @@
 import { validateManifest, validateClip, frameAtTime, pointFor, trailSegments,
   courtTransform, clockText, elapsedText, annotationAtFrame, annotationRuns, validateEvidence, validateLLMReview, validateSavedReview, filterClipEntries, validateTactics,
   validateTacticalPackets, validateTacticalReviews, validateNamedPlays, NAMED_PATTERN_NAMES, validateNamedPackets, validateNamedReviews } from "/model.mjs";
-import { createWorkbench, displayClipLabel } from "/workbench.mjs";
+import { createWorkbench, playTitle, displayClipLabel, playRoles, courtStep, ballColor, analysisIntervals } from "/workbench.mjs";
 import { createNamedLLM } from "/named-llm.mjs";
-import { createWorkstation } from "/workstation.mjs";
+import { createWorkstation, setupS2, renderS2, setPlayButton } from "/workstation.mjs";
+import { createVideoUI } from "/video.mjs";
+import { createAnnotationUI } from "/annotations.mjs";
+import { createPredictionUI } from "/prediction.mjs";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("court"), ctx = canvas.getContext("2d");
 const state = { manifest: null, clip: null, cursor: 0, playing: false, selected: null, raf: 0,
-  lastTick: null, loadId: 0, controller: null, colors: new Map(), rows: new Map(), playerTeams: new Map(),
+  lastTick: null, loadId: 0, requestedClipId: null, controller: null, colors: new Map(), rows: new Map(), playerTeams: new Map(),
   evidence: null, evidenceId: null, evidenceError: "", llmStatus: null, llmStatusError: "",
   llmBusy: false, llmPendingClip: null, llmReviews: new Map(), llmErrors: new Map(),
   savedReview: null, savedReviewError: "", tactics: null, tacticsError: "", tacticId: null,
@@ -16,12 +19,12 @@ const state = { manifest: null, clip: null, cursor: 0, playing: false, selected:
   namedPlays: null, namedPlayError: "", namedPlayId: null, namedPackets:null,namedReviews:null,namedPacketError:"",namedLLMError:"" };
 const palette = ["#2667b3", "#c66a30", "#52788b", "#ad7155"];
 let ui = null;
-let namedLLM = null, workstation = null;
+let namedLLM = null, workstation = null, videoUI = null, annotationUI = null, predictionUI = null;
 const controls = ["show-trails", "flip-y", "timeline", "reset", "previous", "play", "next", "speed", "trail-window", "clear-selection"];
 const colorFor = id => state.colors.get(id) ?? "#758180";
 const nameFor = p => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.player_id;
 const warningNames = { OUT_OF_COURT: "場外位置", MISSING_BALL: "缺少球位置", PLAYER_COUNT: "球員資料不完整",
-  INVALID_COORDINATE: "位置資料異常", TIME_GAP: "時間間隙", TIMESTAMP_ROLLBACK: "時間回退" };
+  INVALID_COORDINATE: "位置資料異常", TIME_GAP: "時間間隙", TIMESTAMP_ROLLBACK: "時間回退", video_tracking_coverage: "影片定位缺漏或分群待核對" };
 const actionNames = { DRIVE: "突破", CUT: "空切" };
 const eventNames = { DRIBBLE: "運球", PASS: "傳球", HOLD: "持球", "DRIBBLE PASS": "運球／傳球",
   "MADE SHOT": "投籃命中", "MISSED SHOT": "投籃未中", "NO POSSESSION": "無持球" };
@@ -45,13 +48,15 @@ function pause() {
   state.playing = false;
   state.lastTick = null;
   cancelAnimationFrame(state.raf);
-  byId("play").textContent = "▶ 播放";
+  videoUI?.pauseOriginal();
+  setPlayButton(byId("play"), false);
 }
 
 function setTime(time, shouldPause = true) {
   if (!state.clip) return;
   if (shouldPause) pause();
   state.cursor = Math.max(0, Math.min(time, state.clip.timeline.duration_ms));
+  if (shouldPause) videoUI?.seekOriginal(state.cursor);
   render();
 }
 
@@ -59,18 +64,22 @@ function tick(now) {
   if (!state.playing) return;
   const delta = state.lastTick === null ? 0 : now - state.lastTick;
   state.lastTick = now;
-  setTime(state.cursor + delta * Number(byId("speed").value), false);
+  const next = state.cursor + delta * Number(byId("speed").value);
+  const stop = predictionUI?.stopAt(state.cursor, next) ?? null;
+  if (stop !== null) { setTime(stop); return; }
+  setTime(next, false);
   if (state.cursor >= state.clip.timeline.duration_ms) pause();
   else state.raf = requestAnimationFrame(tick);
 }
 
 function togglePlay() {
   if (!state.clip || state.clip.timeline.duration_ms === 0) return;
+  if (videoUI?.showsOriginal) { videoUI.toggleOriginal(); return; }
   if (state.playing) return pause();
   if (state.cursor >= state.clip.timeline.duration_ms) state.cursor = 0;
   state.playing = true;
   state.lastTick = null;
-  byId("play").textContent = "❚❚ 暫停";
+  setPlayButton(byId("play"), true);
   state.raf = requestAnimationFrame(tick);
 }
 
@@ -93,13 +102,13 @@ function buildRoster() {
     const label = element("span"); const dot = element("i"); dot.style.background = color;
     label.append(dot, document.createTextNode(team.abbreviation || team.team_id)); legend.append(label);
     const group = element("div", "team-group"), heading = element("div", "team-heading"), mark = element("i"); mark.style.background = color;
-    heading.append(mark, document.createTextNode(team.side === "home" ? "主隊" : team.side === "visitor" ? "客隊" : "隊伍未知"), element("strong", "", team.abbreviation || team.team_id));
+    heading.append(mark, document.createTextNode(clip.source_video ? "" : team.side === "home" ? "主隊" : team.side === "visitor" ? "客隊" : "隊伍未知"), element("strong", "", team.abbreviation || team.team_id));
     group.append(heading);
     players.sort((a, b) => (Number(a.jersey) || 0) - (Number(b.jersey) || 0));
     for (const player of players) {
       const button = element("button", "player-row"); button.type = "button";
-      button.setAttribute("aria-pressed", "false"); button.setAttribute("aria-label", `選取 ${nameFor(player)}，球衣 ${player.jersey ?? "未知"}`);
-      const jersey = element("span", "jersey", player.jersey ?? "?"); jersey.style.background = color;
+      button.setAttribute("aria-pressed", "false"); button.setAttribute("aria-label", `選取 ${nameFor(player)}${clip.source_video ? "" : `，球衣 ${player.jersey ?? "未知"}`}`);
+      const jersey = element("span", "jersey", player.jersey ?? (clip.source_video ? "" : "?")); jersey.style.background = color;
       const text = element("span"), name = element("span", "player-name", nameFor(player)), coordinates = element("span", "player-coordinates", "—");
       const annotation = element("span", "player-annotation"); annotation.hidden = true;
       text.append(name, coordinates, annotation); button.append(jersey, text, element("span", "player-position", player.position ?? "—"));
@@ -108,8 +117,8 @@ function buildRoster() {
     }
     roster.append(group);
   }
-  const ballLegend = element("span"), ballDot = element("i"); ballDot.style.background = "#df8d36";
-  ballLegend.append(ballDot, document.createTextNode("球")); legend.append(ballLegend);
+  const ballLegend = element("span"), ballDot = element("i"); ballDot.style.background = ballColor;
+  ballLegend.append(ballDot, document.createTextNode("球")); if (!clip.source_video) legend.append(ballLegend);
 }
 
 function buildWarnings() {
@@ -295,7 +304,7 @@ function renderSavedReview(entry) {
 
 function renderReviewSections(review, evidence, container, referenceClass) {
   container.replaceChildren();
-  const sections = [["observations", "觀察事實"], ["interpretations", "可能解釋"],
+  const sections = [["observations", "觀察事實"], ["interpretations", "跑位解讀"],
     ["conditional_suggestions", "條件式建議"], ["limitations", "資料不足處"]];
   for (const [name, title] of sections) {
     const section = element("section", "llm-section"); section.append(element("h3", "", title));
@@ -343,7 +352,6 @@ async function analyzeWithLLM() {
 
 const tacticRoles = { handler: ["H", "發起持球者候選", "#b36c18"], screener: ["S", "掩護者候選", "#267ca1"],
   handler_defender: ["DH", "前時窗持球者防守配對", "#ad4b75"], screener_defender: ["DS", "前時窗掩護者防守配對", "#7656a5"] };
-const phaseNames = { preparation: "準備", interaction: "交會", aftermath: "後續跑位" };
 const currentTactic = () => state.tactics?.candidates.find(c => c.candidate_id === state.tacticId);
 
 function buildTactics(entry) {
@@ -356,7 +364,6 @@ function buildTactics(entry) {
   byId("tactics-download").removeAttribute("href");
   byId("tactics-content").hidden = !data?.candidates.length;
   byId("tactics-select").replaceChildren();
-  byId("tactics-current").textContent = "";
   byId("tactics-note").textContent = state.tacticsError ? `戰術資料未載入：${state.tacticsError} 球場回放仍可使用。`
     : data?.candidates.length ? `${data.candidates.length} 個持球掩護候選 · 角色與防守關係尚待核對。`
       : "本規則未找到候選；這不代表片段沒有掩護或其他戰術，也不是已標註的負例。";
@@ -390,7 +397,6 @@ function renderTacticDetails() {
     button.addEventListener("click", () => { state.selected = role.player_id; setTime(c.anchor.t_ms); byId("court-heading").scrollIntoView({ block: "start" }); });
     byId("tactics-roles").append(button);
   }
-  byId("tactics-phases").replaceChildren(...c.phases.map(p => tacticJump(phaseNames[p.label], p.start_frame_index)));
   byId("tactics-metrics").replaceChildren();
   for (const [label, value] of [["兩進攻候選最近距離", `${m.handler_screener_min_ft.toFixed(2)} ft`],
     ["掩護候選與持球防守配對最近距離", `${m.screener_handler_defender_min_ft.toFixed(2)} ft`],
@@ -469,28 +475,27 @@ function renderTacticalReview() {
 }
 
 const currentNamedPlay = () => state.namedPlays?.candidates.find(c => c.candidate_id === state.namedPlayId);
-const namedRoleText = { initiator: "發起者", receiver: "接應者", post_a: "高位 A", post_b: "高位 B", corner_a: "底角 A", corner_b: "底角 B",
-  screen_1: "掩護配置 A", screen_2: "掩護配置 B", screen_3: "掩護配置 C", gate_a: "門柱 A", gate_b: "門柱 B", spacer: "其他隊友",
-  high_post:"高位策應",low_post:"低位接應",corner:"底角接應",screener:"下掩護",roller:"順下者",back_screener:"第二掩護",
-  low_screener:"低位掩護",down_screener:"下掩護",filler:"補位接應",spacer_a:"空間隊友 A",spacer_b:"空間隊友 B",spacer_c:"空間隊友 C" };
+
 
 function buildNamedPlays(entry) {
   const data = state.namedPlays;
   state.namedPlayId = data?.candidates[0]?.candidate_id ?? null;
+  byId("half-court").checked = Boolean(state.namedPlayId);
+  byId("half-court").disabled = !state.namedPlayId;
   byId("named-play-panel").hidden = !data && !state.namedPlayError;
   byId("named-play-content").hidden = !data?.candidates.length;
   byId("named-play-download").hidden = !data;
   byId("named-play-download").removeAttribute("href");
   byId("named-play-select").replaceChildren();
+  byId("named-play-roles").replaceChildren();
   byId("named-play-definitions").replaceChildren();
-  byId("named-play-current").textContent = "";
   byId("named-play-note").textContent = state.namedPlayError ? `戰術辨識結果未顯示：${state.namedPlayError} 回放及其他分析仍可使用。`
-    : data?.candidates.length ? `找到 ${data.candidates.length} 處可能的戰術配合 · 依跑位初步辨識，尚未確認。`
+    : data?.candidates.length ? `找到 ${data.candidates.length} 組跑位符合戰術辨識條件`
       : data ? "這段片段未辨識到支援的戰術，仍可播放查看；這不代表沒有戰術。" + (data.coverage.overlap_deduplicated ? " 與其他片段重疊的相同結果可能已合併。" : "") : "";
   if (!data) return;
   byId("named-play-download").href = new URL(entry.named_play_path, new URL("/data/manifest.json", location.href)).href;
   for (const c of data.candidates) {
-    const option = element("option", "", `${c.name} · ${c.variant} · ${elapsedText(c.anchor.t_ms)}`);
+    const option = element("option", "", `${playTitle(c)} · ${elapsedText(c.anchor.t_ms)}`);
     option.value = c.candidate_id; byId("named-play-select").append(option);
   }
   for (const definition of Object.values(data.definitions)) {
@@ -509,49 +514,87 @@ function buildNamedPlays(entry) {
 function renderNamedPlayDetails() {
   const c = currentNamedPlay();
   if (!c) return;
-  byId("named-play-name").textContent = `${c.name}｜${c.variant}（待確認）`;
+  byId("named-play-name").textContent = playTitle(c);
   byId("named-play-basis").textContent = `${state.namedPlays.definitions[c.pattern].definition} 這次分析暫以${c.direction.basket_side === "left" ? "左" : "右"}側籃框為進攻目標；實際攻擊方向仍需確認。`;
   byId("named-play-roles").replaceChildren();
-  for (const [i, [key, r]] of Object.entries(c.roles).entries()) {
-    const button = tacticJump(`P${i+1} ${namedRoleText[key]}（推測） · ${r.player_name}`, c.stages[0].frame_index, r.player_id);
-    button.title = button.textContent;
-    button.textContent = `P${i+1} ${namedRoleText[key]} · ${r.player_name}`;
+  for (const r of playRoles(c).values()) {
+    const button = element("button", "research-run");
+    button.type = "button";
+    button.style.setProperty("--role-color", r.color);
+    button.addEventListener("click", () => { state.selected = r.player_id; render(); });
+    const meta=state.clip.players.find(p=>p.player_id===r.player_id);
+    const mark=element("span","s2-roster-jersey",meta?.jersey ?? "");
+    button.append(mark,element("span","s2-roster-name",r.player_name),element("span","s2-roster-role",r.tag+" "+r.label));
     button.dataset.playerId = r.player_id; button.classList.add("named-play-role");
     byId("named-play-roles").append(button);
-  }
-  byId("named-play-stages").replaceChildren(...c.stages.map(s => {
-    const button = tacticJump(s.label, s.frame_index); button.classList.add("named-play-stage"); return button;
-  }));
-  byId("named-play-metrics").replaceChildren();
-  for (const m of c.measurements) {
-    const metric = element("div"); metric.append(element("span", "", m.label), element("strong", "", `${m.value.toFixed(2)} ${m.unit}`));
-    const jump = tacticJump("查看對應畫面", m.end_frame_index, m.player_id); jump.classList.add("named-play-measurement");
-    metric.append(jump); byId("named-play-metrics").append(metric);
   }
   byId("named-play-limits").replaceChildren(...c.limitations.map(t => element("li", "", t)));
   namedLLM?.update();
 }
 
-function drawNamedPlayRoles(index, transform) {
-  const c = currentNamedPlay();
-  if (!c || !byId("show-named-play").checked || index < c.range.start_frame_index || index > c.range.end_frame_index) return;
-  ctx.save(); ctx.strokeStyle = "#6d54a0"; ctx.fillStyle = "#5a427d"; ctx.lineWidth = 2;
-  ctx.font = '700 12px "Segoe UI", sans-serif'; ctx.textAlign = "center"; ctx.textBaseline = "top";
-  for (const [i, r] of Object.values(c.roles).entries()) {
-    const p = state.clip.frames[index].players.find(v => v.player_id === r.player_id);
-    if (!p) continue;
-    const q = transform.map(p.x, p.y), radius = Math.max(10, transform.scale*1.6);
-    ctx.beginPath(); ctx.arc(q.x, q.y, radius, 0, Math.PI*2); ctx.stroke();
-    ctx.fillText(`P${i+1}`, q.x, q.y+radius+2);
-  }
-  ctx.restore();
+function labelBounds(transform, width) {
+  if (transform.origin === undefined) return {left:2, right:width-2};
+  const left = transform.map(transform.origin, 0).x;
+  return {left:left+2, right:left+state.clip.coordinate_system.court_length*transform.scale/2-2};
 }
 
-function renderTacticFrame(index) {
-  const c = currentTactic();
-  if (!c) return;
-  const phase = c.phases.find(p => p.start_frame_index <= index && index <= p.end_frame_index);
-  byId("tactics-current").textContent = phase ? `目前階段：${phaseNames[phase.label]} · 影格 ${index + 1}` : "目前畫面不在這段掩護的時間範圍內，已隱藏角色標記。";
+function drawStepGeometry(step, frame, transform) {
+  const notes = { actions: new Map(), occupied: [] };
+  if (!step) return notes;
+  const screen = point => transform.map(point.x, point.y);
+  const at = id => frame.players.find(player => player.player_id === id);
+  const opacity = state.playing && step.start !== step.end ?
+    Math.max(.25, Math.min(1, (state.cursor-step.startMs+40)/180, (step.endMs-state.cursor+40)/180)) : 1;
+  ctx.save(); ctx.globalAlpha = opacity;
+  for (const {metric, action, screener, runner} of step.metrics) {
+    const first = at(metric.player_id), second = at(metric.other_player_id);
+    if (!first || !second) continue;
+    const a = screen(first), b = screen(second);
+    const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    ctx.strokeStyle = "#29313a"; ctx.lineWidth = 2;
+    ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.setLineDash([]);
+    if (action === "screen") {
+      notes.actions.set(screener, "掩護");
+      if (runner) {
+        notes.actions.set(runner, "繞出");
+        const track = state.clip.trajectories.find(t => t.entity_id === runner);
+        if (track) {
+          const paths = trailSegments(state.clip,track,step.end,step.endMs-step.startMs);
+          for (const path of paths.filter(points => points.length > 1)) {
+            const points = path.map(screen);
+            ctx.strokeStyle = "#005c55"; ctx.lineWidth = 3; ctx.beginPath();
+            points.forEach((pt,i) => i ? ctx.lineTo(pt.x,pt.y) : ctx.moveTo(pt.x,pt.y)); ctx.stroke();
+            const tip = points.at(-1), lead = points.findLast(pt => Math.hypot(tip.x-pt.x,tip.y-pt.y)>7);
+            if (lead) {
+              const angle = Math.atan2(tip.y-lead.y,tip.x-lead.x);
+              ctx.save(); ctx.translate(tip.x,tip.y); ctx.rotate(angle); ctx.fillStyle = ctx.strokeStyle;
+              ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-12,-5); ctx.lineTo(-12,5); ctx.closePath(); ctx.fill(); ctx.restore();
+            }
+          }
+        }
+      }
+      const pos = screen(at(screener)); ctx.strokeStyle="#712b24"; ctx.lineWidth=4;
+      ctx.beginPath(); ctx.moveTo(pos.x-9,pos.y-16); ctx.lineTo(pos.x+9,pos.y-16);
+      ctx.moveTo(pos.x,pos.y-16); ctx.lineTo(pos.x,pos.y-10); ctx.stroke();
+    }
+    if (action === "handoff") {
+      notes.actions.set(metric.player_id,"交接"); notes.actions.set(metric.other_player_id,"接應");
+      ctx.fillStyle="#322c23"; ctx.beginPath(); ctx.moveTo(mid.x,mid.y-6);
+      ctx.lineTo(mid.x+6,mid.y); ctx.lineTo(mid.x,mid.y+6); ctx.lineTo(mid.x-6,mid.y); ctx.closePath(); ctx.fill();
+    }
+    // Keep the measured timestamp even when the action concludes a few frames later.
+    const measured = state.clip.frames[metric.end_frame_index];
+    const text = (action === "handoff" ? "交接  " : "") + metric.value.toFixed(2)+" "+metric.unit+"  ·  "+(measured.t_ms/1000).toFixed(2)+"s";
+    ctx.font='bold 13px "Segoe UI",sans-serif'; const w=ctx.measureText(text).width+14;
+    const W=canvas.clientWidth,H=canvas.clientHeight;
+    const bounds=labelBounds(transform,W);
+    const x=Math.max(bounds.left,Math.min(bounds.right-w,mid.x-w/2)), y=mid.y>45 ? mid.y-43 : Math.min(H-24,mid.y+22);
+    ctx.strokeStyle="#32383d"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(mid.x,mid.y); ctx.lineTo(x+w/2,y+11); ctx.stroke();
+    ctx.fillStyle="#20272d"; ctx.fillRect(x,y,w,22); ctx.fillStyle="#fff";
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(text,x+w/2,y+11);
+    notes.occupied.push({x,y,w,h:22});
+  }
+  ctx.restore(); return notes;
 }
 
 function drawTacticReference(frameIndex, transform) {
@@ -576,6 +619,14 @@ function drawTacticReference(frameIndex, transform) {
     ctx.fillStyle = color; ctx.fillText(short, p.x + offsets[key][0], p.y + offsets[key][1]);
   }
   ctx.restore();
+}
+
+function replayTransform(width, height, court) {
+  const side = byId("half-court").checked && currentNamedPlay()?.direction.basket_side;
+  if (!side) return courtTransform(width, height, court, byId("flip-y").checked, 3);
+  const half = court.court_length / 2, origin = side === "right" ? half : 0;
+  const base = courtTransform(width, height, {...court, court_length: half}, byId("flip-y").checked, 1);
+  return { scale: base.scale, origin, map: (x,y) => base.map(x-origin,y) };
 }
 
 function drawCourt(transform) {
@@ -609,26 +660,31 @@ function drawCourt(transform) {
   for (const x of [0, court.court_length / 2, court.court_length]) { const p = transform.map(x, byId("flip-y").checked ? -3 : court.court_width + 3); ctx.fillText(`${x} ft`, p.x, p.y); }
 }
 
-function drawPlayerNames(frame, transform, width, height) {
-  if (!state.selected && !byId("show-names").checked) return;
-  const radius = Math.max(10, transform.scale * 1.25);
+function drawPlayerNames(frame, transform, width, height, roles, notes) {
+  if (!roles.size && !state.selected && !byId("show-names").checked) return;
+  const radius = Math.max(8, Math.min(12, transform.scale));
   const occupied = frame.players.map(point => {
     const p = transform.map(point.x, point.y);
     return {x:p.x-radius-4,y:p.y-radius-4,w:2*radius+8,h:2*radius+8};
   });
+  occupied.push(...notes.occupied);
+  const bounds=labelBounds(transform,width);
   const intersects = (a,b) => a.x < b.x+b.w+2 && a.x+a.w+2 > b.x && a.y < b.y+b.h+2 && a.y+a.h+2 > b.y;
   const ordered = [...frame.players].sort((a,b) => Number(b.player_id===state.selected)-Number(a.player_id===state.selected));
   ctx.save();ctx.font='600 12px "Segoe UI", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   for (const point of ordered) {
     const selected=point.player_id===state.selected;
-    if (!selected && !byId("show-names").checked) continue;
+    const role=roles.get(point.player_id);
+    if (!selected && !role && !byId("show-names").checked) continue;
     const meta=state.clip.players.find(p=>p.player_id===point.player_id), p=transform.map(point.x,point.y);
-    const label=selected?nameFor(meta ?? {player_id:point.player_id}):meta?.last_name ?? point.player_id;
+    if (transform.origin !== undefined && (point.x < transform.origin || point.x > transform.origin+state.clip.coordinate_system.court_length/2)) continue;
+    const action=notes.actions.get(point.player_id);
+    const label=role ? [action || selected || byId("show-names").checked ? meta?.last_name : "", role.label, action && !role.label.includes(action) ? action : ""].filter(Boolean).join(" · ") : selected?nameFor(meta ?? {player_id:point.player_id}):meta?.last_name ?? point.player_id;
     const w=ctx.measureText(label).width+12,h=19;
     let box;
     for (const offset of [radius+14,radius+30,radius+46,radius+62,radius+82]) {
       for (const [dx,dy] of [[0,-offset],[0,offset],[offset,0],[-offset,0],[offset,-offset],[-offset,-offset],[offset,offset],[-offset,offset]]) {
-        const candidate={x:Math.max(2,Math.min(width-w-2,p.x+dx-w/2)),y:Math.max(2,Math.min(height-h-2,p.y+dy-h/2)),w,h};
+        const candidate={x:Math.max(bounds.left,Math.min(bounds.right-w,p.x+dx-w/2)),y:Math.max(2,Math.min(height-h-2,p.y+dy-h/2)),w,h};
         if (!occupied.some(other=>intersects(candidate,other))) {box=candidate;break;}
       }
       if (box) break;
@@ -637,48 +693,69 @@ function drawPlayerNames(frame, transform, width, height) {
     occupied.push(box);
     const x=box.x+w/2,y=box.y+h/2;
     ctx.globalAlpha=selected||!state.selected?1:.7;
-    ctx.strokeStyle=selected?'#496981':'#b2bfca';ctx.lineWidth=.7;
+    ctx.strokeStyle=selected?'#496981':'#b2bfca';ctx.lineWidth=1.3;
     const distance=Math.hypot(x-p.x,y-p.y)||1;
     ctx.beginPath();ctx.moveTo(p.x+(x-p.x)/distance*(radius+2),p.y+(y-p.y)/distance*(radius+2));ctx.lineTo(x,y);ctx.stroke();
-    ctx.fillStyle=selected?'#203d57':'#fffffff0';ctx.fillRect(box.x,box.y,w,h);
-    ctx.fillStyle=selected?'#fff':'#365069';ctx.fillText(label,x,y+.5);
+    ctx.fillStyle=role?.color ?? (selected?'#203d57':'#fffffff0');ctx.fillRect(box.x,box.y,w,h);
+    ctx.fillStyle=role||selected?'#fff':'#365069';ctx.fillText(label,x,y+.5);
   }
   ctx.restore();
 }
 
 function draw(frameIndex) {
+  if (renderS2(state,frameIndex,setTime)) return;
+  if (videoUI?.showsOriginal) return;
   const box = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = box.width, height = box.height;
   const pixelWidth = Math.round(width * dpr), pixelHeight = Math.round(height * dpr);
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) { canvas.width = pixelWidth; canvas.height = pixelHeight; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, width, height);
   const court = state.clip?.coordinate_system ?? { court_length: 94, court_width: 50 };
-  const transform = courtTransform(width, height, court, byId("flip-y").checked, 3);
+  const transform = replayTransform(width, height, court);
+  byId("half-court").parentElement.lastChild.textContent = transform.origin !== undefined ?
+    (transform.origin === 0 ? "左半場" : "右半場") + "（推定）" : "半場";
+  ctx.save();
+  if (transform.origin !== undefined) {
+    const left = transform.map(transform.origin, 0).x;
+    ctx.beginPath(); ctx.rect(left-1, 0, court.court_length * transform.scale / 2 + 2, height); ctx.clip();
+  }
   drawCourt(transform);
-  if (!state.clip) return;
+  if (!state.clip) { ctx.restore(); return; }
   const frame = state.clip.frames[frameIndex];
+  const named = byId("show-named-play").checked ? currentNamedPlay() : null;
+  const roles = playRoles(named);
+  const step = courtStep(state.clip, named, frameIndex);
   const research = byId("show-annotations").checked ? annotationAtFrame(state.clip, frameIndex) : null;
   if (byId("show-trails").checked) {
-    const windowMs = byId("trail-window").value === "all" ? state.clip.timeline.duration_ms + 1 : Number(byId("trail-window").value);
+    const windowMs = Number(byId("trail-window").value);
     for (const track of state.clip.trajectories) {
       const current = pointFor(frame, track.entity_type, track.entity_id);
-      const color = track.entity_type === "ball" ? "#df8d36" : colorFor(current?.team_id ?? state.playerTeams.get(track.entity_id));
+      const role = roles.get(track.entity_id);
+      const color = track.entity_type === "ball" ? ballColor : role?.color ?? colorFor(current?.team_id ?? state.playerTeams.get(track.entity_id));
       ctx.strokeStyle = color; ctx.lineWidth = state.selected === track.entity_id ? 2.8 : 1.6;
       ctx.globalAlpha = state.selected && track.entity_type === "player" && state.selected !== track.entity_id ? 0.12 : 0.45;
       for (const path of trailSegments(state.clip, track, frameIndex, windowMs)) {
-        ctx.beginPath(); path.forEach((point, index) => { const p = transform.map(point.x, point.y); index ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke();
+        for (let j = 1; j < path.length; j++) {
+          const end = path[j], age = frame.t_ms - state.clip.frames[end.frame_index].t_ms;
+          ctx.globalAlpha = (1-age/windowMs) * (roles.size && !role && track.entity_type === "player" ? .19 : .8);
+          const a = transform.map(path[j-1].x,path[j-1].y), b = transform.map(end.x,end.y);
+          ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+        }
       }
     }
   }
   ctx.globalAlpha = 1;
-  for (const point of frame.players) {
+  const notes = drawStepGeometry(step, frame, transform);
+  for (const point of [...frame.players].sort((a,b) => Number(roles.has(a.player_id))-Number(roles.has(b.player_id)))) {
     const p = transform.map(point.x, point.y), meta = state.clip.players.find(row => row.player_id === point.player_id);
-    const selected = state.selected === point.player_id, radius = Math.max(10, transform.scale * 1.25);
-    ctx.globalAlpha = state.selected && !selected ? 0.55 : 1;
+    const selected = state.selected === point.player_id, radius = Math.max(8, Math.min(12, transform.scale));
+    ctx.globalAlpha = roles.size && !roles.has(point.player_id) && !selected ? .25 : 1;
     if (selected) { ctx.strokeStyle = colorFor(point.team_id); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, radius + 4, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.fillStyle = colorFor(point.team_id); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
+    ctx.fillStyle = roles.get(point.player_id)?.color ?? colorFor(point.team_id); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "white"; ctx.font = `600 ${Math.max(11, radius * 1.05)}px "Segoe UI", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(meta?.jersey ?? "?", p.x, p.y + 0.5);
+    if (!state.clip.source_video) {
+      ctx.fillStyle = "white"; ctx.font = `600 ${Math.max(11, radius * 1.05)}px "Segoe UI", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(meta?.jersey ?? "?", p.x, p.y + 0.5);
+    }
     const action = research?.player_actions.find(a => a.player_id === point.player_id);
     if (action) {
       ctx.globalAlpha = 1; ctx.strokeStyle = action.label === "DRIVE" ? "#c97823" : "#287ba3"; ctx.lineWidth = 3;
@@ -687,21 +764,21 @@ function draw(frameIndex) {
   }
   ctx.globalAlpha = 1;
   drawTacticReference(frameIndex, transform);
-  drawNamedPlayRoles(frameIndex, transform);
-  drawPlayerNames(frame, transform, width, height);
-  if (frame.ball) { const p = transform.map(frame.ball.x, frame.ball.y); ctx.fillStyle = "#e58b31"; ctx.strokeStyle = "white"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(4, transform.scale * 0.65), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  ctx.textBaseline = "alphabetic";
+  drawPlayerNames(frame, transform, width, height, roles, notes);
+  if (frame.ball) { const p = transform.map(frame.ball.x, frame.ball.y); ctx.fillStyle = ballColor; ctx.strokeStyle = "#312809"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(4, transform.scale * 0.65), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.restore(); ctx.textBaseline = "alphabetic";
 }
 
 function render() {
   if (!state.clip) return draw(0);
   const index = frameAtTime(state.clip.frames, state.cursor), frame = state.clip.frames[index];
-  byId("timeline").value = String(state.cursor); byId("elapsed").textContent = elapsedText(state.cursor);
+  byId("timeline").value = String(state.cursor); byId("elapsed").textContent = (state.cursor / 1000).toFixed(2);
   byId("frame-counter").textContent = `影格 ${index + 1} / ${state.clip.frames.length}`;
-  byId("period-label").textContent = frame.period <= 4 ? `Q${frame.period}` : `OT${frame.period - 4}`;
+  byId("period-label").textContent = frame.period === null ? "—" : frame.period <= 4 ? `Q${frame.period}` : `OT${frame.period - 4}`;
   byId("game-clock").textContent = clockText(frame.game_clock_s);
   byId("shot-clock").textContent = Number.isFinite(frame.shot_clock_s) ? frame.shot_clock_s.toFixed(2) : "—";
   byId("previous").disabled = index === 0; byId("next").disabled = index === state.clip.frames.length - 1;
+  for (const button of byId("named-play-roles").children) button.setAttribute("aria-pressed", String(button.dataset.playerId === state.selected));
   byId("orientation-note").textContent = `攻擊方向${state.clip.coordinate_system.display_orientation === "unconfirmed" ? "未確認" : "依資料記錄"} · ${byId("flip-y").checked ? "上下翻轉視角" : "原始球場視角"}`;
   for (const [pid, row] of state.rows) {
     const point = frame.players.find(p => p.player_id === pid);
@@ -714,16 +791,11 @@ function render() {
   byId("current-quality").textContent = count ? `此影格 ${count} 則` : "目前無警告";
   byId("current-quality").classList.toggle("warning", count > 0);
   renderAnnotations(index);
-  renderTacticFrame(index);
-  const named = currentNamedPlay();
-  if (named) {
-    const stage = [...named.stages].reverse().find(s => s.frame_index <= index);
-    byId("named-play-current").textContent = index < named.range.start_frame_index || index > named.range.end_frame_index
-      ? "目前畫面不在這段配合的時間範圍內，已隱藏角色標記。" : `目前配合階段：${stage.label} · 影格 ${index+1}`;
-  }
   draw(index);
   ui?.frame(index);
   workstation?.frame(index);
+  annotationUI?.frame(index);
+  predictionUI?.frame(index);
 }
 
 async function fetchJson(url, signal, withDigest = false) {
@@ -737,6 +809,7 @@ async function fetchJson(url, signal, withDigest = false) {
 
 async function loadClip(clipId) {
   pause(); state.controller?.abort(); state.controller = new AbortController();
+  state.requestedClipId = clipId;
   const loadId = ++state.loadId; const status = byId("load-status");
   status.hidden = false; status.className = "load-status"; status.textContent = "正在載入真實片段…";
   setEnabled(false);
@@ -749,11 +822,23 @@ async function loadClip(clipId) {
   state.savedReview = null; state.savedReviewError = "";
   state.tactics = null; state.tacticsError = "";
   state.tacticalPackets = null; state.tacticalReviews = null; state.tacticalReviewError = ""; state.entry = null;
+  videoUI?.resetOriginal();
   state.namedPlays = null; state.namedPlayError = ""; buildNamedPlays(null);
   state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
   renderTacticalReview();
   renderLLM(); renderSavedReview(null); buildTactics(null);
   ui?.loading();
+  if (!clipId) {
+    state.clip = null; state.cursor = 0; state.selected = null; state.rows.clear();
+    byId("roster").replaceChildren();
+    byId("match-title").textContent = "本機影片";
+    byId("elapsed").textContent = "0.00";
+    byId("total-time").textContent = "—";
+    byId("timeline").value = "0";
+    status.textContent = "目前沒有啟用的片段。可匯入影片或恢復棄用項目。";
+    ui?.loaded(); videoUI?.sync(); draw(0);
+    return;
+  }
   try {
     const entry = state.manifest.clips.find(row => row.clip_id === clipId);
     const clipDocument = await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)), state.controller.signal, true);
@@ -831,15 +916,16 @@ async function loadClip(clipId) {
     state.clip = clip; state.cursor = namedPlays?.candidates[0]?.anchor.t_ms ?? tactics?.candidates[0]?.anchor.t_ms ?? (clip.research_annotations ? clip.frames[clip.research_annotations.window.start_frame_index].t_ms : 0); state.selected = null;
     state.colors = new Map(clip.teams.map((team, index) => [team.team_id, palette[index % palette.length]]));
     const home = clip.teams.find(t => t.side === "home"), away = clip.teams.find(t => t.side === "visitor");
-    byId("match-title").textContent = `${away?.abbreviation ?? "客隊"} @ ${home?.abbreviation ?? "主隊"}`;
-    byId("match-description").textContent = `${clip.game?.game_date ?? "日期未知"} · event ${clip.source_event?.event_id ?? "—"} · 真實追蹤片段`;
+    byId("match-title").textContent = clip.source_video ? clip.source_video.name : `${away?.abbreviation ?? "客隊"} @ ${home?.abbreviation ?? "主隊"}`;
+    byId("match-description").textContent = clip.source_video ? "影片來源 · 匿名跑位" : `${clip.game?.game_date ?? "日期未知"} · event ${clip.source_event?.event_id ?? "—"} · 真實追蹤片段`;
     byId("duration-stat").textContent = `${(entry.duration_ms / 1000).toFixed(2)} s`;
     byId("frames-stat").textContent = String(clip.frames.length); byId("players-stat").textContent = `${clip.players.length} 位球員 · 球位置依觀測顯示`;
-    byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = elapsedText(clip.timeline.duration_ms);
+    byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = (clip.timeline.duration_ms / 1000).toFixed(2);
     buildRoster(); buildWarnings(); buildAnnotations(); buildEvidence(entry); buildTactics(entry); renderTacticalReview(); buildNamedPlays(entry); setEnabled(true);
     const preferred = state.namedPlays?.candidates.find(c=>c.name===byId("pattern-filter").value);
     if(preferred){state.namedPlayId=preferred.candidate_id;state.cursor=preferred.anchor.t_ms;byId("named-play-select").value=preferred.candidate_id;renderNamedPlayDetails();}
     ui?.loaded();
+    videoUI?.sync();
     byId("research-start").disabled = !clip.research_annotations;
     render(); status.hidden = true;
   } catch (error) {
@@ -852,6 +938,7 @@ async function loadClip(clipId) {
     state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
     buildEvidence(null); buildTactics(null); renderTacticalReview(); buildNamedPlays(null);
     ui?.loaded();
+    videoUI?.sync();
     status.hidden = false; status.className = "load-status error"; status.textContent = `${error.message} 請確認本機匯出資料與 JSON 0.2.0 規格。`;
   }
 }
@@ -863,13 +950,13 @@ byId("reset").addEventListener("click", () => setTime(0));
 byId("previous").addEventListener("click", () => { if (state.clip) setTime(state.clip.frames[Math.max(0, frameAtTime(state.clip.frames, state.cursor) - 1)].t_ms); });
 byId("next").addEventListener("click", () => { if (state.clip) setTime(state.clip.frames[Math.min(state.clip.frames.length - 1, frameAtTime(state.clip.frames, state.cursor) + 1)].t_ms); });
 byId("timeline").addEventListener("input", event => setTime(Number(event.target.value)));
-for (const id of ["show-trails", "flip-y", "trail-window"]) byId(id).addEventListener("change", render);
+for (const id of ["show-trails", "flip-y", "trail-window", "half-court"]) byId(id).addEventListener("change", render);
 byId("show-annotations").addEventListener("change", render);
 byId("research-start").addEventListener("click", () => {
   const data = state.clip?.research_annotations;
   if (data) setTime(state.clip.frames[data.window.start_frame_index].t_ms);
 });
-byId("speed").addEventListener("change", () => { state.lastTick = null; });
+byId("speed").addEventListener("change", () => { state.lastTick = null; videoUI?.setRate(); });
 byId("clear-selection").addEventListener("click", () => { state.selected = null; render(); });
 byId("clip-select").addEventListener("change", event => loadClip(event.target.value));
 byId("show-tactics").addEventListener("change", render);
@@ -881,7 +968,7 @@ byId("tactics-select").addEventListener("change", event => {
 byId("show-named-play").addEventListener("change", render);
 byId("named-play-select").addEventListener("change", event => {
   state.namedPlayId = event.target.value; byId("show-named-play").checked = true; byId("show-tactics").checked = false;
-  renderNamedPlayDetails(); const c = currentNamedPlay(); if (c) setTime(c.stages[0].t_ms);
+  renderNamedPlayDetails(); const c = currentNamedPlay(); if (c) { state.animateStep = true; setTime(analysisIntervals(state.clip, "named", c)[0]?.startMs ?? c.stages[0].t_ms); }
 });
 byId("clip-search").addEventListener("input", () => {
   const selected = populateClipOptions(byId("clip-search").value);
@@ -904,7 +991,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 document.addEventListener("keydown", event => { if (event.code === "Space" && [document.body, canvas].includes(event.target)) { event.preventDefault(); togglePlay(); } });
 canvas.addEventListener("click", event => {
   if (!state.clip) return;
-  const box = canvas.getBoundingClientRect(), transform = courtTransform(box.width, box.height, state.clip.coordinate_system, byId("flip-y").checked, 3);
+  const box = canvas.getBoundingClientRect(), transform = replayTransform(box.width, box.height, state.clip.coordinate_system);
   const frame = state.clip.frames[frameAtTime(state.clip.frames, state.cursor)];
   const nearest = frame.players.map(p => { const screen = transform.map(p.x, p.y); return { point: p, distance: Math.hypot(screen.x - (event.clientX - box.left), screen.y - (event.clientY - box.top)) }; }).sort((a, b) => a.distance - b.distance)[0];
   state.selected = nearest && nearest.distance <= Math.max(12, transform.scale * 1.5) ? nearest.point.player_id : null; render();
@@ -915,7 +1002,21 @@ ui = createWorkbench({ state, loadClip, seek: setTime, render, workstation,
   readClip: async entry => validateClip(await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)).href), entry),
   runs: annotationRuns, patternNames: NAMED_PATTERN_NAMES });
 namedLLM=createNamedLLM({state,seek:setTime,render});
-new ResizeObserver(render).observe(canvas);
+setupS2({state,render});
+annotationUI = createAnnotationUI({state, seek:setTime, render});
+predictionUI = createPredictionUI({state, seek:setTime, render, play:() => { if (!state.playing) togglePlay(); }});
+videoUI = createVideoUI({state, seek:setTime, openClip:loadClip, model:namedLLM.model, updateEntries(entries) {
+  if (!state.manifest) return;
+  const existing = state.manifest.clips.filter(entry => entry.source_kind === "video");
+  if (existing.length === entries.length && existing.every((entry,index) => entry.clip_id === entries[index].clip_id)) return;
+  const clips = [...entries, ...state.manifest.clips.filter(entry => entry.source_kind !== "video")];
+  state.manifest = validateManifest({...state.manifest, clips});
+  const selected = populateClipOptions(byId("clip-search").value);
+  if (state.requestedClipId && !clips.some(entry => entry.clip_id === state.requestedClipId)) {
+    void loadClip(selected ?? clips[0]?.clip_id ?? null);
+  }
+}});
+new ResizeObserver(render).observe(document.querySelector(".court-wrap"));
 refreshLLMStatus();
 
 try {
@@ -940,7 +1041,13 @@ try {
     byId("collection-note").hidden = false;
     byId("collection-note").textContent = `完整單場 · ${summary.source_event_count} 個來源事件，${summary.converted_event_count} 個可轉換，${summary.rejected_event_count} 個因空資料或時間衝突保留錯誤紀錄 · ${state.manifest.clips.length} 個回放片段 · ${reported} 份已存分析報告。事件視窗有重疊，event 不等於完整進攻回合。`;
   }
-  await loadClip(selected);
+  if (selected) await loadClip(selected);
+  else {
+    byId("match-title").textContent = "本機影片";
+    byId("load-status").textContent = "先匯入籃球影片，完成後即可開啟回放。";
+    draw(0);
+  }
+  void videoUI.refresh();
 } catch (error) {
   const status = byId("load-status"); status.hidden = false; status.className = "load-status error";
   status.textContent = `${error.message} 請先準備 Backend 匯出的片段資料。`; draw(0);
