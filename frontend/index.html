@@ -11,14 +11,14 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="COURTSIDE 首頁"><span class="brand-mark" aria-hidden="true">C<span>•</span></span><strong>COURTSIDE</strong><span class="brand-subtitle">戰術分析工作區</span></a>
-    <div class="top-meta"><span class="local"><i></i>本機資料</span><button id="open-archive" type="button">已儲存報告</button><button id="open-help" type="button" aria-label="開啟操作說明">操作說明 ?</button></div>
+    <div class="top-meta"><span class="local"><i></i>本機資料</span><button id="open-import" type="button" hidden>＋ 匯入影片</button><button id="open-video-qa" type="button">戰術問答</button><button id="open-llm-settings" type="button">LLM 設定</button><button id="open-archive" type="button">已儲存報告</button><button id="open-help" type="button" aria-label="開啟操作說明">操作說明 ?</button></div>
   </header>
   <main class="workbench">
     <aside class="library" aria-label="比賽與事件片段庫">
       <div class="library-heading"><p class="eyebrow">GAME & EVENT LIBRARY</p><h1>比賽片段庫</h1><p>選擇比賽，再深入每次配合。</p></div>
       <div class="library-controls"><label for="game-select">比賽</label><select id="game-select"><option value="all">全部比賽</option></select><label for="clip-search">搜尋事件或戰術</label><input id="clip-search" type="search" placeholder="事件編號、Horns、突破…" disabled><label for="clip-kind">顯示片段</label><select id="clip-kind"><option value="all">全部片段</option><option value="named">疑似戰術片段</option><option value="tactics">掩護分析片段</option><option value="evidence">球員移動數據</option><option value="review">附已儲存報告</option></select><label for="pattern-filter">戰術名稱</label><select id="pattern-filter"><option value="all">全部戰術</option></select><span id="clip-filter-count" role="status"></span><details class="quick-jump"><summary>依名稱快速跳轉</summary><label class="sr-only" for="clip-select">比賽片段</label><select id="clip-select" disabled><option>正在載入片段…</option></select></details></div>
       <div id="event-list" class="event-list" aria-label="符合條件的事件"></div><button id="more-events" type="button" hidden>顯示更多片段</button>
-      <div class="library-footer"><span class="data-dot"></span> SportVU 2015–16<span>來源事件可能重疊，並非完整進攻回合。</span></div>
+      <div class="library-footer"><span class="data-dot"></span> <span id="library-source">SportVU 2015–16</span><span>來源事件可能重疊，並非完整進攻回合。</span></div>
     </aside>
     <section class="replay-workspace" aria-label="球場回放工作區">
       <div class="match-bar"><div><p class="eyebrow">MATCH ANALYSIS</p><h2 id="match-title">載入比賽…</h2><p id="match-description">等待資料載入</p></div><a id="clip-download" download hidden>片段 JSON ↓</a></div>
@@ -28,9 +28,15 @@
         <div class="view-toolbar">
           <div class="legend" id="team-legend"></div><button id="focus-court" class="text-button" aria-pressed="false" type="button">展開球場 ⤢</button>
           <label class="switch"><input id="show-trails" type="checkbox" checked disabled>顯示軌跡</label>
-          <label class="switch"><input id="show-names" type="checkbox">姓名</label><label class="switch"><input id="flip-y" type="checkbox" disabled>上下翻轉檢視</label>
+          <label class="switch"><input id="show-names" type="checkbox"><span id="names-label">姓名</span></label><label class="switch"><input id="flip-y" type="checkbox" disabled>上下翻轉檢視</label>
         </div>
-        <div class="court-wrap"><canvas id="court" width="1060" height="620" tabindex="0" aria-label="球員與球的來源座標回放；亦可從右側球員名單選取球員"></canvas></div>
+        <div id="full-roster-controls" class="full-roster-controls" hidden>
+          <label>回放模式 <select id="full-roster-toggle"><option value="original">Original</option><option value="e6">Complete E6</option><option value="two">Complete 2D</option><option value="three">Complete 3D</option></select></label>
+          <span id="full-roster-status" role="status" aria-live="polite"></span>
+          <a id="full-roster-download" download hidden>下載 10+1 JSON ↓</a>
+          <div id="full-roster-legend" hidden>戰術板採用 10 人完整陣容、持球穩定軌跡及終段出手推演。可切回原始觀測；出手後的合成路徑不表示命中。</div>
+        </div>
+        <div class="court-wrap"><canvas id="court" width="1060" height="620" tabindex="0" aria-label="球員與球的來源座標回放；亦可從右側球員名單選取球員"></canvas><div id="repair-overlay-indicator" class="repair-overlay-indicator" hidden></div></div>
         <div class="court-caption"><span>94 × 50 ft · NBA 參考場地</span><span id="orientation-note">攻擊方向未確認 · 原始球場視角</span></div>
         <div class="transport">
           <div class="track-heading"><span id="track-title">事件時間軸</span><span id="track-hint">點選分析階段定位</span></div><div id="analysis-track" aria-label="分析階段時間軸"></div><div class="timeline-labels"><strong id="elapsed">00:00.00</strong><span id="frame-counter">—</span><span id="total-time">—</span></div>
@@ -47,6 +53,33 @@
       <div class="inspector-tabs" role="tablist" aria-label="檢視內容"><button id="tab-analysis" role="tab" aria-controls="inspector-analysis" aria-selected="true" tabindex="0" data-tab="analysis">戰術分析</button><button id="tab-players" role="tab" aria-controls="inspector-players" aria-selected="false" tabindex="-1" data-tab="players">球員</button><button id="tab-quality" role="tab" aria-controls="inspector-quality" aria-selected="false" tabindex="-1" data-tab="quality">資料</button></div>
       <div class="inspector-scroll">
         <section id="inspector-analysis" role="tabpanel" aria-labelledby="tab-analysis"><div class="analysis-picker"><label for="analysis-kind">分析項目</label><select id="analysis-kind"><option value="named">戰術辨識</option><option value="tactics">持球掩護配合</option><option value="evidence">移動數據</option><option value="research">研究者動作標註</option></select></div><div id="analysis-empty" class="empty-state" hidden><span>◇</span><h3>此片段尚無分析結果</h3><p>仍可回放全部球員位置。從左側選擇有分析的片段，查看對應階段與量測。</p></div>
+    <section id="video-analysis-panel" class="llm-panel" aria-labelledby="video-analysis-title" hidden>
+      <h2 id="video-analysis-title">戰術分析</h2>
+      <p id="video-analysis-status" class="research-note" hidden></p>
+        <div class="video-analysis-actions"><button id="open-video-tactical" type="button">查看戰術解讀 ↗</button></div>
+      <section id="video-repair-panel" class="video-repair-panel" hidden aria-labelledby="repair-title">
+        <h3 id="repair-title">球員短缺口補值（實驗性）</h3>
+        <p class="research-note">只預覽同一匿名軌跡的短缺口。虛線圈為推估，不是觀測，也不加入 LLM 證據。</p>
+        <button id="repair-compute" type="button">計算補值候選</button>
+        <p id="repair-status" class="research-note" role="status" aria-live="polite"></p>
+        <div id="repair-controls" hidden>
+          <div class="repair-selects"><label>方法<select id="repair-method"><option value="linear">線性插值（預設）</option><option value="kalman_rts">Kalman + RTS</option></select></label>
+          <label>觀測端點跨度<select id="repair-horizon"><option value="120">≤ 120 ms（預設）</option><option value="200">≤ 200 ms</option><option value="400">≤ 400 ms（探索）</option></select></label></div>
+          <label class="import-consent"><input id="repair-show" type="checkbox"> 顯示補值候選</label>
+          <div class="video-analysis-actions"><button id="repair-jump" type="button">前往第一筆候選</button><a id="repair-download" download>下載補值假設 JSON ↓</a></div>
+          <p class="research-note">原始球員名單、座標、軌跡量測與籃球仍依觀測顯示；下載為獨立假設資料，含兩種方法與所有跨度。</p>
+        </div>
+      </section>
+      <div id="video-analysis-content" hidden>
+        <details class="detail-disclosure"><summary>分析依據</summary>
+          <div id="video-analysis-metrics" class="video-analysis-grid"></div>
+          <div id="video-analysis-evidence" class="video-analysis-evidence"></div>
+          <ul id="video-analysis-limits"></ul>
+        </details>
+
+
+      </div>
+    </section>
     <section id="named-play-panel" class="llm-panel" aria-labelledby="named-play-heading" hidden>
       <div class="research-heading"><div><p class="eyebrow">TACTICAL PATTERNS</p><h2 id="named-play-heading">戰術辨識</h2></div><a id="named-play-download" download hidden>下載辨識依據 JSON ↓</a></div>
       <p id="named-play-note" class="research-note" role="status"></p>
@@ -102,7 +135,37 @@
       </div>
     </aside>
   </main>
-  <dialog id="archive-dialog" aria-labelledby="archive-title"><div class="dialog-heading"><div><p class="eyebrow">SAVED REPORTS</p><h2 id="archive-title">本片段的已儲存報告</h2></div><button id="close-archive" type="button" aria-label="關閉報告">✕</button></div><p class="archive-note">這裡保留專案既有的報告與選用服務。已儲存報告不會隨播放重新產生；觀察與戰術建議仍須區分。</p><p id="archive-empty" hidden>此片段沒有已儲存報告。</p>    <section id="tactical-review-panel" class="llm-panel" aria-labelledby="tactical-review-heading" hidden>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="dialog-heading"><h2 id="import-title">匯入籃球影片</h2><button id="close-import" type="button" aria-label="關閉匯入">✕</button></div>
+    <form id="import-form" class="import-form">
+      <fieldset><legend>影片來源</legend><label><input type="radio" name="import-mode" value="url" checked> YouTube 影片網址</label><label><input type="radio" name="import-mode" value="local"> 本機 MP4</label></fieldset>
+      <div id="import-url-row"><label for="import-url">完整精華影片網址</label>
+      <input id="import-url" type="url" autocomplete="off" maxlength="1024" required placeholder="https://www.youtube.com/watch?v=…"></div>
+      <div id="import-file-row" hidden><label for="import-file">已授權 MP4 檔案 · 上限 1 GiB</label><input id="import-file" type="file" accept=".mp4,video/mp4"></div>
+      <fieldset class="import-range"><legend>分析時間段（以原影片開頭為 00:00）</legend>
+        <label for="import-start">起始時間<input id="import-start" type="text" inputmode="numeric" value="00:08" placeholder="00:08" required maxlength="12"></label>
+        <label for="import-end">結束時間<input id="import-end" type="text" inputmode="numeric" value="00:18" placeholder="00:18" required maxlength="12"></label>
+      </fieldset>
+      <p class="research-hint">格式 MM:SS 或 HH:MM:SS。先擷取所選時間段，再進行球員追蹤；建議選橫向、連續且可看見球場線的鏡頭。</p>
+      <label class="import-consent"><input id="import-permission" type="checkbox" required> 我已確認取得來源影片的必要下載／處理授權（自動下載須有 YouTube 與權利人許可）。</label>
+      <div class="import-actions"><button id="import-submit" class="play-button" type="submit">開始匯入</button><span id="import-limit"></span></div>
+      <p id="import-feedback" role="status" aria-live="polite"></p>
+    </form>
+    <div class="import-history-heading"><h3>匯入紀錄</h3><button id="refresh-imports" type="button">重新整理</button></div>
+    <div id="import-history" aria-live="polite"></div>
+    <p class="research-hint">影片座標為估測，匿名 ID 可能中斷。原始觀測不補造缺球與缺失位置；精華影片可選擇完整陣容示意，文字分析仍只使用原始觀測，但不支持未驗證的具名戰術。原有 SportVU 分析仍可使用。</p>
+  </dialog>
+  <dialog id="llm-settings-dialog" aria-labelledby="llm-settings-title">
+<div class="dialog-heading"><div><h2 id="llm-settings-title">LLM 設定</h2><p class="research-note">選擇分析服務。設定不會呼叫 API。</p></div><button type="button" id="close-llm-settings" aria-label="關閉">✕</button></div>
+<div class="repair-selects"><label>供應商<select id="llm-provider"><option value="offline">本機戰術推演（不耗額度）</option><option value="openai">OpenAI / ChatGPT</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="ollama">Llama / Ollama（本機）</option><option value="groq">Llama / Groq API</option></select></label></div>
+<label id="llm-model-label">模型 ID<input id="llm-model" type="text" autocomplete="off" spellcheck="false" maxlength="120" placeholder="輸入供應商提供的模型 ID"></label>
+<label id="llm-model-choice-label">可用模型<select id="llm-model-choice"><option value="">自訂模型 ID</option></select></label>
+<button id="llm-list-models" type="button">查詢模型／測試連線（不生成講評）</button>
+<label id="llm-key-label">API Key<input id="llm-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="1024"></label>
+<p class="research-note">金鑰只保留在這次本機伺服器的記憶體；切換供應商會清除舊金鑰，重啟服務需重新輸入。Ollama 須先在本機安裝並載入模型。</p>
+<button id="llm-settings-save" type="button" class="play-button">套用設定</button><p id="llm-settings-status" role="status" aria-live="polite"></p>
+</dialog>
+<dialog id="archive-dialog" aria-labelledby="archive-title"><div class="dialog-heading"><div><p class="eyebrow">SAVED REPORTS</p><h2 id="archive-title">本片段的已儲存報告</h2></div><button id="close-archive" type="button" aria-label="關閉報告">✕</button></div><p class="archive-note">這裡保留專案既有的報告與選用服務。已儲存報告不會隨播放重新產生；觀察與戰術建議仍須區分。</p><p id="archive-empty" hidden>此片段沒有已儲存報告。</p>    <section id="tactical-review-panel" class="llm-panel" aria-labelledby="tactical-review-heading" hidden>
       <div class="research-heading"><div><p class="eyebrow">S3 · SAVED CONVERSATION LLM REVIEW</p><h2 id="tactical-review-heading">已儲存的戰術解讀</h2></div><a id="tactical-review-download" download hidden>下載解讀 JSON ↓</a></div>
       <p id="tactical-review-status" class="research-note" role="status"></p>
       <div id="tactical-review-content" hidden>
@@ -121,11 +184,11 @@
         <div id="saved-review-sections" class="llm-sections"></div>
         <p id="saved-review-meta" class="research-hint"></p>
       </div>
-    </section>    <details class="cloud-review"><summary>選用：OpenAI 即時分析（需要 Key，可能計費）</summary>
+    </section>    <details class="cloud-review"><summary>選用：LLM 即時分析（需要 Key，可能計費）</summary>
     <section class="llm-panel" aria-labelledby="llm-heading">
-      <div class="research-heading"><div><p class="eyebrow">OPTIONAL · OPENAI API</p><h2 id="llm-heading">LLM 即時片段判讀</h2></div><button id="llm-analyze" class="play-button" type="button" disabled>分析此片段</button></div>
-      <div class="llm-toolbar"><span id="llm-config">正在讀取後端設定…</span><button id="llm-refresh" class="text-button" type="button">重新檢查設定</button><a id="llm-input" hidden target="_blank" rel="noopener noreferrer">查看將送出的證據摘要 ↗</a></div>
-      <p class="research-hint">按下分析會將本片段的 S2 摘要送至 OpenAI，可能產生 API 費用；不傳送整場原始資料。金鑰只存放於本機後端。</p>
+      <div class="research-heading"><div><p class="eyebrow">OPTIONAL · LLM API</p><h2 id="llm-heading">LLM 即時片段判讀</h2></div><button id="llm-analyze" class="play-button" type="button" disabled>分析此片段</button></div>
+      <div class="llm-toolbar"><span id="llm-config">正在讀取後端設定…</span><button id="llm-refresh" class="text-button" type="button">重新檢查設定</button><a id="llm-input" hidden target="_blank" rel="noopener noreferrer">查看本機證據摘要 ↗</a></div>
+      <p class="research-hint">按下分析並確認後，將送出移除直接識別欄位的 S2 摘要至選定的 LLM 服務；免費服務可能使用輸入與輸出改善服務或人工審閱，付費專案可能計費。請確認資料符合授權及條款且不含機密或個資。金鑰僅存放於本機後端。</p>
       <p id="llm-status" class="research-note" role="status" aria-live="polite">等待片段資料。</p>
       <div id="llm-result" hidden>
         <p id="llm-summary" class="llm-summary"></p>
@@ -140,7 +203,26 @@
     <div class="dialog-heading"><div><p class="eyebrow">TACTICAL REVIEW</p><h2 id="named-llm-title">戰術解讀與提問</h2></div><button id="close-named-llm" type="button" aria-label="關閉戰術解讀">✕</button></div>
     <div class="named-dialog-tabs" role="tablist" aria-label="戰術解讀內容"><button id="named-tab-review" type="button" role="tab" aria-controls="named-review-view" aria-selected="true">已儲存解讀</button><button id="named-tab-input" type="button" role="tab" aria-controls="named-input-view" aria-selected="false" tabindex="-1">我的戰術想法</button></div>
     <section id="named-review-view" role="tabpanel" aria-labelledby="named-tab-review">
+      <div id="named-saved-review">
       <p id="named-review-empty" class="review-empty"></p><div id="named-review-content" hidden><p id="named-review-assessment" class="tactical-assessment"></p><p id="named-review-summary" class="llm-summary"></p><p id="named-review-origin" class="research-note"></p><div id="named-review-sections" class="named-review-grid"></div><details class="detail-disclosure"><summary>這份解讀的限制</summary><ul id="named-review-limits"></ul></details></div>
+      </div>
+      <section id="video-tactical-panel" aria-labelledby="video-tactical-title" hidden>
+        <h3 id="video-tactical-title">戰術推演</h3>
+        <p id="video-tactical-status" role="status" class="research-note">選擇片段，開始戰術推演。</p>
+        <section id="video-llm-controls" aria-label="LLM 戰術講評">
+        <h3>LLM 戰術解讀</h3>
+        <div class="video-analysis-actions"><a id="video-evidence-download" download>下載證據 JSON ↓</a><button id="video-evidence-copy" type="button">複製 LLM 提示詞</button></div>
+        <button id="video-llm-settings" class="text-button" type="button">設定／切換 LLM ↗</button>
+        <p id="video-llm-config" class="research-note">正在等待片段與 LLM 設定…</p>
+        <label class="import-consent"><input id="video-llm-consent" type="checkbox"> 同意將戰術數據送至選定服務（不傳送原影片；外部服務可能計費）。確認具備授權且不含個資或機密。</label>
+        <button id="video-llm-submit" class="play-button" type="button" disabled>生成 LLM 講評</button>
+        <p id="video-llm-status" class="research-note" role="status" aria-live="polite"></p>
+        <div id="video-llm-result" hidden></div>
+        <a id="video-llm-download" download hidden>下載 LLM 解讀 JSON ↓</a>
+        </section>
+        <p id="video-llm-source" class="research-note">本機戰術推演</p>
+        <div id="video-tactical-result"></div>
+      </section>
     </section>
     <section id="named-input-view" role="tabpanel" aria-labelledby="named-tab-input" hidden>
       <p class="named-input-note">輸入你的戰術想法，將與這段配合的球員位置和移動資料一起整理。複製後貼到你使用的 LLM；本頁不會自動送出或呼叫 API。</p>
@@ -149,5 +231,17 @@
       <details id="named-prompt-details" class="detail-disclosure"><summary>檢視完整 LLM 輸入</summary><label class="sr-only" for="named-prompt">完整分析資料與問題</label><textarea id="named-prompt" readonly rows="12"></textarea></details>
     </section>
   </dialog>
+<aside id="video-qa" aria-label="互動式戰術問答" hidden>
+  <div class="qa-heading"><h3>互動式戰術問答</h3><button id="video-qa-close" type="button">關閉</button></div>
+  <p id="video-qa-config" role="status"></p>
+  <button id="video-qa-settings" type="button">設定／切換 LLM</button>
+  <div id="video-qa-history" aria-live="polite"></div>
+  <label for="video-qa-question">你的戰術問題</label>
+  <textarea id="video-qa-question" rows="3" maxlength="2000" placeholder="例如：此刻持球者還有哪些傳球選擇？"></textarea>
+  <label><input id="video-qa-consent" type="checkbox"> 同意送出戰術資料與問題（可能計費，不傳送影片）</label>
+  <button id="video-qa-send" type="button" class="play-button" disabled>送出問題</button>
+  <button id="video-qa-clear" type="button">清除對話</button>
+  <p id="video-qa-status" role="status"></p>
+</aside>
 </body>
 </html>

@@ -13,7 +13,7 @@
 | S2 動作量測 | analysis.py 的 action、range、motion、spatial、quality、motion_intervals | 保留數值與引用，新增來源速度區間 SVG 圖 |
 | S2 掩護 | tactics.py 的四人候選、角色、三階段、幾何配對、量測與限制 | 保留原始候選，球場角色、來源階段、時間軸連動；較長依據收入展開區 |
 | 具名模式 | named_plays.py 的 Horns／Floppy／Elevator 部分時序規則，五人角色、階段、量測 | 候選名稱、配合階段、球員選取與量測來源連動；不加入新分類結果 |
-| 既有 S3 | 已儲存三份動作報告、九份掩護候選解讀；選用 OpenAI 手動端點 | 保留於右上報告對話框，清楚區分已儲存報告與選用即時服務；未新增功能 |
+| 既有 S3 | 已儲存三份動作報告、九份掩護候選解讀；選用 Gemini 手動端點 | 保留於右上報告對話框，清楚區分已儲存報告與選用即時服務；未新增功能 |
 | HTTP | preview.py 監聽 127.0.0.1，固定資產與 manifest 指定資源白名單 | 只增加 /workbench.mjs 白名單，未改 API、JSON 或存取邊界 |
 
 前端先取 `/data/manifest.json`，以 entry.path 取 S1；再取選用 analysis_path、tactics_path、
@@ -92,7 +92,7 @@ Backend 唯一變更為前端模組資產路由；沒有改模型、規則參數
 ## 啟動
 
 ```powershell
-cd C:\Users\TraiLab007\MyProject\basket
+cd C:\path\to\basketball-tactics
 .\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-plays-20261129-v2 --port 8010
 ```
 

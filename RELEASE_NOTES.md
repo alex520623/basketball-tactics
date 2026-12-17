@@ -1,0 +1,2 @@
+# v1.0.0 release candidate
+Accepted E6 replay, authorized video segment import, provider selection, tactical review and interactive Q&A. Release C adds Windows deployment scripts and documentation without changing E6 or provider logic. Pending: clean Windows install, full GPU import, browser QA, license review, secret scan and GitHub publication. Basic viewer export only; portable E6 demonstration is not yet implemented.

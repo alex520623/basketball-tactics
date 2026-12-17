@@ -1,5 +1,5 @@
 // Presentation-only adapters. Source analysis and timestamps remain unchanged.
-export const gameKey = entry => /^(\d{10})-/.exec(entry.clip_id)?.[1] ?? "other";
+export const gameKey = entry => entry.source_kind === "video_tracking" ? "video" : /^(\d{10})-/.exec(entry.clip_id)?.[1] ?? "other";
 
 // Historical export labels stay intact; use plain language in lists and tooltips.
 export const displayClipLabel = label => label.replace(/具名戰術候選|具名配合候選/g,'疑似戰術')
@@ -45,7 +45,7 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
   const node = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   let kind = "named", trackKey = "", spans = [], listEntries = [], limit = 60;
   let metadataToken = 0, isLoading = false;
-  const gameTitles = new Map();
+  const gameTitles = new Map([["video","影片追蹤"]]);
   const result = () => kind === "named" ? state.namedPlays?.candidates.find(c => c.candidate_id === state.namedPlayId)
     : kind === "tactics" ? state.tactics?.candidates.find(c => c.candidate_id === state.tacticId)
       : kind === "evidence" ? state.evidence?.actions.find(a => a.evidence_id === state.evidenceId) : null;
@@ -116,7 +116,7 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
       button.setAttribute('aria-current',String(e.clip_id === state.clip?.clip_id));
       const top = node('span','event-top');
       const segment = /-s(\d+)$/.exec(e.clip_id)?.[1];
-      top.append(node('span','',`事件 ${/-e(\d+)-/.exec(e.clip_id)?.[1] ?? e.clip_id}${segment && Number(segment)>1 ? ` · ${Number(segment)}` : ''}`),node('span','',`${(e.duration_ms/1000).toFixed(1)} s`));
+      top.append(node('span','',e.source_kind === 'video_tracking' ? `影片 ${e.clip_id}` : `事件 ${/-e(\d+)-/.exec(e.clip_id)?.[1] ?? e.clip_id}${segment && Number(segment)>1 ? ` · ${Number(segment)}` : ''}`),node('span','',`${(e.duration_ms/1000).toFixed(1)} s`));
       const period = /\b(?:Q[1-4]|OT\d+)\b/.exec(e.label)?.[0];
       button.append(top,node('span','event-meta',`${period ? period+' · ' : ''}${gameTitles.get(gameKey(e)) ?? gameKey(e)}`));
       const tags = node('span','event-tags');
@@ -134,20 +134,26 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
 
   async function catalog() {
     const token = ++metadataToken, groups = new Map();
+    for (const id of ['pattern-filter','game-select']) {
+      const select = $(id), first = select.options[0];
+      select.replaceChildren(first);
+    }
     for(const [key,count] of Object.entries(state.manifest.named_play_summary?.candidates_by_pattern ?? {})) {
       const option=node('option','',`${patternNames[key] ?? key} · ${count} 處可能配合`); option.value=patternNames[key] ?? key;
       $('pattern-filter').append(option);
     }
     for (const entry of state.manifest.clips) if(!groups.has(gameKey(entry))) groups.set(gameKey(entry),entry);
     for (const [key] of groups) {
-      const option = node('option','',key === 'other' ? '其他片段' : `比賽 ${key}`); option.value = key; $('game-select').append(option);
+      const option = node('option','',key === 'video' ? '影片追蹤' : key === 'other' ? '其他片段' : `比賽 ${key}`); option.value = key; $('game-select').append(option);
     }
     await Promise.allSettled([...groups].map(async ([key,entry]) => {
+      if (key === "video") return;
       const clip = await readClip(entry);
       if (token !== metadataToken || String(clip.game?.game_id) !== key) return;
       const home = clip.teams.find(t=>t.side==='home'),away=clip.teams.find(t=>t.side==='visitor');
       gameTitles.set(key,`${away?.abbreviation ?? '客隊'} @ ${home?.abbreviation ?? '主隊'}`);
       const option = [...$('game-select').options].find(o=>o.value===key);
+      if (!option) return;
       option.textContent = `${away?.abbreviation ?? '客隊'} @ ${home?.abbreviation ?? '主隊'} · ${clip.game.game_date ?? key}`;
       drawList();
     }));
@@ -239,7 +245,7 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
     stageButtons.forEach((b,i)=>b.setAttribute('aria-current',String(!!spans[i] && index>=spans[i].start && index<=spans[i].end)));
     const selected=state.clip.players.find(p=>p.player_id===state.selected), location=state.clip.frames[index].players.find(p=>p.player_id===state.selected);
     const box=$('selected-player');box.replaceChildren();
-    if(selected){box.append(node('strong','',`#${selected.jersey ?? '?'} ${[selected.first_name,selected.last_name].filter(Boolean).join(' ')}`),node('span','',location?`來源位置 x ${location.x.toFixed(1)} · y ${location.y.toFixed(1)} ft`:'此影格缺少球員位置'));}
+    if(selected){box.append(node('strong','',selected.identity_kind === 'anonymous_track' ? `ID ${selected.player_id}` : `#${selected.jersey ?? '?'} ${[selected.first_name,selected.last_name].filter(Boolean).join(' ')}`),node('span','',location?`來源位置 x ${location.x.toFixed(1)} · y ${location.y.toFixed(1)} ft`:'此影格缺少球員位置'));}
     else box.textContent='點選球場或名單中的球員，聚焦移動軌跡。';
     const svg=$('speed-chart').querySelector('svg'),line=$('speed-playhead');
     if(svg&&line){const start=Number(svg.dataset.start),end=Number(svg.dataset.end),inside=state.cursor>=start&&state.cursor<=end;line.style.display=inside?'':'none';if(inside){const x=30+(state.cursor-start)/Math.max(1,end-start)*260;line.setAttribute('x1',String(x));line.setAttribute('x2',String(x));}}

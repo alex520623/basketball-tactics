@@ -1,0 +1,186 @@
+{
+  "classification": "clip_specific_independent_checkpoint_line_annotations",
+  "video_sha256": "f16b3daada6f4f3fd06027429548c4b0c90b4fcbb1bb88e24c44f1672767befa",
+  "frame_count": 384,
+  "dimensions": [
+    608,
+    1080
+  ],
+  "review_manifest_sha256": "bf0b259b20cee8d3fcaaa794846acf7265c696e0f5c88874fe7ab1ceb89d6063",
+  "i4b2_calibration_sha256": "53c684bfed863a1be6e113586497d92d5ac545db10373e5ddd02222ea9ba8a46",
+  "i4b2_tracking_sha256": "bddf349aeb3b2d6f99352e49484b8755eba3cc4f7fc3a24dc49b0c2fc62397f8",
+  "i4b2_clip_sha256": "9ab3b9cc585b3211cc432c26a59d6b100e19101bb6bc6bcfebb4d4e3e85138ec",
+  "i3_tracking_qa_sha256": "0bd78ac791c66d9d232b69e9cb452bfefe9e575d028f4bdd65e0845fb31f2931",
+  "anchor_frame": 219,
+  "orientation": "visible basket end x=0; far sideline y=0; clip-local convention only",
+  "annotation_method": "Approximate manual centers of visually inspected line bands from the original I4B1 JPEGs; these checkpoints are not used to fit motion transforms. Not player ground truth.",
+  "checkpoints": [
+    {
+      "frame_index": 195,
+      "image": "frames/frame_00195_original.jpg",
+      "sha256": "113533191c462db2c7f793be76b7d6a821ff60bdbfc7d881d41b1166a462fb80",
+      "lines": [
+        {
+          "name": "far_sideline",
+          "axis": "y",
+          "value_ft": 0,
+          "pixels": [
+            [
+              40,
+              394
+            ],
+            [
+              150,
+              400
+            ],
+            [
+              335,
+              411
+            ],
+            [
+              550,
+              422
+            ]
+          ]
+        },
+        {
+          "name": "free_throw_outer_line",
+          "axis": "x",
+          "value_ft": 19,
+          "pixels": [
+            [
+              143,
+              600
+            ],
+            [
+              102,
+              657
+            ],
+            [
+              44,
+              735
+            ],
+            [
+              15,
+              779
+            ]
+          ]
+        },
+        {
+          "name": "far_lane_outer_edge",
+          "axis": "y",
+          "value_ft": 17,
+          "pixels": [
+            [
+              20,
+              592
+            ],
+            [
+              75,
+              595
+            ],
+            [
+              128,
+              598
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "frame_index": 274,
+      "image": "frames/frame_00274_original.jpg",
+      "sha256": "7a2ef705bd2601dd133b872f9a65dccbb82edbf5ae3548911ac54b7e70bb7a46",
+      "lines": [
+        {
+          "name": "baseline",
+          "axis": "x",
+          "value_ft": 0,
+          "pixels": [
+            [
+              17,
+              896
+            ],
+            [
+              157,
+              785
+            ],
+            [
+              379,
+              600
+            ],
+            [
+              482,
+              515
+            ]
+          ]
+        },
+        {
+          "name": "far_sideline",
+          "axis": "y",
+          "value_ft": 0,
+          "pixels": [
+            [
+              510,
+              500
+            ],
+            [
+              550,
+              504
+            ],
+            [
+              600,
+              508
+            ]
+          ]
+        },
+        {
+          "name": "far_lane_outer_edge",
+          "axis": "y",
+          "value_ft": 17,
+          "pixels": [
+            [
+              320,
+              687
+            ],
+            [
+              380,
+              692
+            ],
+            [
+              430,
+              697
+            ],
+            [
+              580,
+              711
+            ]
+          ]
+        },
+        {
+          "name": "near_lane_outer_edge",
+          "axis": "y",
+          "value_ft": 33,
+          "pixels": [
+            [
+              40,
+              902
+            ],
+            [
+              200,
+              916
+            ],
+            [
+              500,
+              945
+            ],
+            [
+              600,
+              955
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

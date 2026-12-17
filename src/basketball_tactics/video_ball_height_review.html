@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>COURTSIDE | R8B 高度校正比較</title><style>
+:root{color-scheme:dark;--bg:#151619;--panel:#202327;--gold:#e9bf72;--muted:#aeb7bf;--line:#41454b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Microsoft JhengHei",sans-serif;background:var(--bg);color:#f4f4f3}
+header{padding:22px 32px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:22px}header strong{color:var(--gold);letter-spacing:.14em}h1{font-size:22px;margin:0}main{max-width:1450px;margin:auto;padding:24px 32px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}.stat,.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}.stat b{font-size:28px;color:var(--gold);display:block}.stat small,.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card h2{font-size:20px;margin:0 0 6px}.status{min-height:24px;color:var(--gold);font-weight:600;font-size:16px;line-height:1.5}
+canvas{display:block;width:100%;height:auto;background:#25272a;border-radius:6px;margin:12px 0}.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:20px 0}input[type=range]{flex:1;min-width:160px;accent-color:var(--gold)}button,label.choose{cursor:pointer;font:inherit;background:#342d21;border:1px solid #886e41;color:var(--gold);padding:9px 13px;border-radius:6px}button:hover,label.choose:hover{background:#4a3e29}
+.bottom{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}video{display:none}.image-wrap{position:relative;background:#101114;min-height:220px;aspect-ratio:16/9;display:grid;place-items:center}.image-wrap video,.image-wrap canvas{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;margin:0;background:transparent}.image-wrap div{color:var(--muted);padding:20px;text-align:center}input[type=file]{width:100%;margin:12px 0}.path{overflow-wrap:anywhere;font-size:12px;line-height:1.5}.meta{font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}footer{margin-top:18px;color:var(--muted);font-size:13px} @media(max-width:800px){main{padding:16px}.grid,.bottom{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<header><strong>COURTSIDE</strong><h1>R8B · 籃球高度投影診斷</h1></header>
+<main><div class="summary" id="summary"></div>
+<div class="grid">
+<section class="card"><h2>R5 原始球場回放</h2><div id="r5status" class="status"></div><canvas id="r5" width="940" height="500"></canvas></section>
+<section class="card"><h2>高度校正候選</h2><div id="hstatus" class="status"></div><canvas id="heightcourt" width="940" height="500"></canvas><div class="controls"><label for="height">假定球高</label><input type="range" id="height" min="0" max="20" step="1" value="10"><strong id="hlabel"></strong></div><div id="available" class="muted"></div></section></div>
+<div class="controls"><button id="prev">上一幀</button><button id="next">下一幀</button><input id="frame" type="range" min="0" value="0" step="1"><strong id="time"></strong><button id="jump">下一個原投影越界幀</button><button id="jumpok">下一個有高度候選的越界幀</button></div>
+<div class="bottom"><section class="card"><h2>原影片與候選落點</h2><p class="muted">選取本機已裁切的影片，白圈是原始偵測、金圈是 RTS 球位、綠圈是選定高度的地面投影。檔案不會上傳。</p><div class="path">__VIDEO_PATH__</div><input id="file" type="file" accept="video/*"><div class="image-wrap"><div id="placeholder">選取裁切影片以核對。</div><video id="video" muted preload="metadata" playsinline></video><canvas id="img"></canvas></div></section>
+<section class="card"><h2>相機姿態與該幀結果</h2><pre class="meta" id="audit"></pre></section></div>
+<footer>高度候選並非實測；本頁比較幾何可行性，未選擇真正球高，也不會修改正式回放或呼叫 Gemini。</footer></main>
+<script type="application/json" id="payload">__CANDIDATE_JSON__</script>
+<script>
+"use strict";
+const d=JSON.parse(document.getElementById('payload').textContent),F=d.frames,$=id=>document.getElementById(id),V=$('video'),slider=$('frame'),height=$('height');
+slider.max=F.length-1;
+for(const [l,v] of [['影格',d.summary.frames],['相機姿態候選',d.summary.camera_candidate_frames],['原越界觀測',d.summary.r5_outside_court_raw_observations],['越界但有可行高度',d.summary.outside_with_usable_height_option]]){
+ const el=document.createElement('div');el.className='stat';const b=document.createElement('b'),s=document.createElement('small');b.textContent=v;s.textContent=l;el.append(b,s);$('summary').append(el);
+}
+function candidate(f){return f.height_candidates.find(p=>p.z_ft===+height.value)}
+function court(c,f,compare){
+ const g=c.getContext('2d'),w=c.width,h=c.height,sx=w/94,sy=h/50,x=v=>v*sx,y=v=>v*sy;
+ g.clearRect(0,0,w,h);g.fillStyle='#caa77a';g.fillRect(0,0,w,h);
+ for(let k=0;k<24;k++){g.fillStyle=k%2?'#b5906033':'#f2d8a92b';g.fillRect(w*k/24,0,w/24,h)}
+ g.strokeStyle='#795e40';g.lineWidth=2;g.strokeRect(1,1,w-2,h-2);g.beginPath();g.moveTo(x(47),0);g.lineTo(x(47),h);g.stroke();
+ function arc(cx,cy,r,a=0,z=2*Math.PI){g.beginPath();g.ellipse(x(cx),y(cy),x(r),y(r),0,a,z);g.stroke()}
+ arc(47,25,6);arc(47,25,2);
+ for(const side of [0,1]){const m=q=>side?94-q:q;g.fillStyle='#bca080';g.fillRect(x(side?75:0),y(17),x(19),y(16));g.strokeRect(x(side?75:0),y(17),x(19),y(16));arc(m(19),25,6);arc(m(5.25),25,.75);arc(m(5.25),25,23.75,side?Math.PI*.62:-Math.PI*.38,side?Math.PI*1.38:Math.PI*.38);for(const yy of[3,47]){g.beginPath();g.moveTo(x(m(0)),y(yy));g.lineTo(x(m(14)),y(yy));g.stroke()}}
+ for(const p of f.players){g.globalAlpha=p.position_source==='observed'?1:.65;g.fillStyle=p.team_id==='A'?'#2d85dd':'#d87e42';g.beginPath();g.arc(x(p.x),y(p.y),12,0,Math.PI*2);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();g.globalAlpha=1;g.fillStyle='#fff';g.font='bold 10px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(p.player_id,x(p.x),y(p.y))}
+ function ring(q,color,r,fill){g.strokeStyle=color;g.lineWidth=3;g.beginPath();g.arc(x(q[0]),y(q[1]),r,0,Math.PI*2);if(fill){g.fillStyle=fill;g.fill()}g.stroke()}
+ if(compare){
+  for(const p of f.height_candidates.filter(p=>p.usable))ring(p.xy_ft,'#277957aa',4,null);
+  const p=candidate(f);if(p?.usable)ring(p.xy_ft,'#165e42',10,'#54e3a0');
+ }else{const b=f.r5_ball;ring([b.x,b.y],'#fff0bb',8,'#dd932b')}
+}
+let url=null;
+function overlay(){const c=$('img'),g=c.getContext('2d'),f=F[+slider.value];c.width=d.image_width;c.height=d.image_height;g.clearRect(0,0,c.width,c.height);if(!url||V.readyState<2)return;
+ const p=candidate(f);if(p?.usable&&p.ground_image_xy_px&&f.rts_image_xy_px){g.strokeStyle='#55ef9b';g.lineWidth=2;g.setLineDash([5,4]);g.beginPath();g.moveTo(...f.rts_image_xy_px);g.lineTo(...p.ground_image_xy_px);g.stroke();g.setLineDash([])}
+ for(const [xy,col,r] of [[f.raw_image_xy_px,'#fff',8],[f.rts_image_xy_px,'#ffbf46',12],[p?.usable?p.ground_image_xy_px:null,'#55ef9b',10]])if(xy){g.strokeStyle=col;g.lineWidth=3;g.beginPath();g.arc(...xy,r,0,2*Math.PI);g.stroke()}
+}
+function render(){const f=F[+slider.value],p=candidate(f);court($('r5'),f,false);court($('heightcourt'),f,true);
+ $('time').textContent=(f.t_ms/1000).toFixed(3)+' s · '+(f.frame_index+1)+' / '+F.length;
+ $('hlabel').textContent=height.value+' ft';
+ $('r5status').textContent=f.r5_ball.position_source+' · ('+f.r5_ball.x.toFixed(1)+', '+f.r5_ball.y.toFixed(1)+') ft';
+ $('hstatus').textContent=p?.usable?'候選 ('+p.xy_ft.map(a=>a.toFixed(1)).join(', ')+') ft':'此高度沒有可行球位';
+ $('available').textContent=f.usable_height_options_ft.length?'可行高度：'+f.usable_height_options_ft.join(', ')+' ft':'沒有通過條件的高度候選';
+ $('audit').textContent=JSON.stringify({decision:f.decision,r5_rejection:f.r5_rejection_reason,camera:f.camera,unbounded_plane:f.unbounded_plane_xy_ft,selected_height_candidate:p??null},null,2);
+ if(url&&V.readyState>=1){V.currentTime=Math.min(Math.max(0,V.duration-.001),f.t_ms/1000);overlay()}
+}
+function set(i){slider.value=Math.max(0,Math.min(F.length-1,i));render()}
+slider.oninput=render;height.oninput=()=>{const f=F[+slider.value],p=candidate(f);court($('heightcourt'),f,true);render()};
+$('prev').onclick=()=>set(+slider.value-1);$('next').onclick=()=>set(+slider.value+1);
+function jump(ok){const start=+slider.value;for(let j=1;j<=F.length;j++){const i=(start+j)%F.length,f=F[i];if(f.r5_rejection_reason==='projection_outside_court'&&(!ok||f.usable_height_options_ft.length)){if(ok)height.value=f.usable_height_options_ft[0];set(i);return}}alert('沒有符合條件的影格。')}
+$('jump').onclick=()=>jump(false);$('jumpok').onclick=()=>jump(true);
+$('file').onchange=()=>{const file=$('file').files[0];if(!file)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);V.src=url;V.style.display='block';$('placeholder').hidden=true};
+V.onloadedmetadata=()=>{if(Math.abs(V.duration-F.at(-1).t_ms/1000)>.7)alert('請確認是裁切片段，而不是完整影片。');render()};V.onseeked=overlay;render();
+</script></body></html>

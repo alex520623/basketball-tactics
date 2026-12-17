@@ -4,6 +4,10 @@ import { validateManifest, validateClip, frameAtTime, pointFor, trailSegments,
 import { createWorkbench, displayClipLabel } from "/workbench.mjs";
 import { createNamedLLM } from "/named-llm.mjs";
 import { createWorkstation } from "/workstation.mjs";
+import { createVideoImport, formatMediaTime } from "/video-import.mjs";
+import { createVideoAnalysis } from "/video-analysis.mjs";
+import { createVideoRepair } from "/video-repair.mjs";
+import { createFullRoster, ballTrailEdges, ballSourceLabel } from "/video-full-roster.mjs";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("court"), ctx = canvas.getContext("2d");
@@ -16,12 +20,12 @@ const state = { manifest: null, clip: null, cursor: 0, playing: false, selected:
   namedPlays: null, namedPlayError: "", namedPlayId: null, namedPackets:null,namedReviews:null,namedPacketError:"",namedLLMError:"" };
 const palette = ["#2667b3", "#c66a30", "#52788b", "#ad7155"];
 let ui = null;
-let namedLLM = null, workstation = null;
+let namedLLM = null, workstation = null, videoAnalysis = null, videoRepair = null, fullRoster = null;
 const controls = ["show-trails", "flip-y", "timeline", "reset", "previous", "play", "next", "speed", "trail-window", "clear-selection"];
 const colorFor = id => state.colors.get(id) ?? "#758180";
 const nameFor = p => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.player_id;
 const warningNames = { OUT_OF_COURT: "場外位置", MISSING_BALL: "缺少球位置", PLAYER_COUNT: "球員資料不完整",
-  INVALID_COORDINATE: "位置資料異常", TIME_GAP: "時間間隙", TIMESTAMP_ROLLBACK: "時間回退" };
+  VIDEO_ESTIMATE: "影片估測資料", VIDEO_BREAK_REPAIR: "追蹤中斷補記", INVALID_COORDINATE: "位置資料異常", TIME_GAP: "時間間隙", TIMESTAMP_ROLLBACK: "時間回退" };
 const actionNames = { DRIVE: "突破", CUT: "空切" };
 const eventNames = { DRIBBLE: "運球", PASS: "傳球", HOLD: "持球", "DRIBBLE PASS": "運球／傳球",
   "MADE SHOT": "投籃命中", "MISSED SHOT": "投籃未中", "NO POSSESSION": "無持球" };
@@ -93,7 +97,7 @@ function buildRoster() {
     const label = element("span"); const dot = element("i"); dot.style.background = color;
     label.append(dot, document.createTextNode(team.abbreviation || team.team_id)); legend.append(label);
     const group = element("div", "team-group"), heading = element("div", "team-heading"), mark = element("i"); mark.style.background = color;
-    heading.append(mark, document.createTextNode(team.side === "home" ? "主隊" : team.side === "visitor" ? "客隊" : "隊伍未知"), element("strong", "", team.abbreviation || team.team_id));
+    heading.append(mark, document.createTextNode(team.side === "home" ? "主隊" : team.side === "visitor" ? "客隊" : clip.provenance?.source_kind === "video_tracking" ? team.name : "隊伍未知"), element("strong", "", team.abbreviation || team.team_id));
     group.append(heading);
     players.sort((a, b) => (Number(a.jersey) || 0) - (Number(b.jersey) || 0));
     for (const player of players) {
@@ -120,7 +124,7 @@ function buildWarnings() {
   const list = byId("warning-list"); list.replaceChildren();
   for (const warning of warnings) {
     const local = Number.isInteger(warning.frame_index) && warning.frame_index >= 0 && warning.frame_index < state.clip.frames.length;
-    const button = element("button", "warning-row", `${local ? `影格 ${warning.frame_index + 1}` : "來源事件"} · ${warningNames[warning.code] ?? warning.code}${warning.player_id ? ` · ID ${warning.player_id}` : ""}`);
+    const button = element("button", "warning-row", `${local ? `影格 ${warning.frame_index + 1}` : state.clip.provenance?.source_kind === "video_tracking" ? "影片片段" : "來源事件"} · ${warningNames[warning.code] ?? warning.code}${warning.player_id ? ` · ID ${warning.player_id}` : ""}`);
     button.type = "button"; button.title = warning.message; button.disabled = !local;
     if (local) button.addEventListener("click", () => setTime(state.clip.frames[warning.frame_index].t_ms));
     list.append(button);
@@ -255,12 +259,12 @@ function renderLLM() {
   byId("llm-analyze").disabled = !evidence || !config?.configured || state.llmBusy;
   byId("llm-analyze").textContent = state.llmBusy ? "分析中…" : "分析此片段";
   byId("llm-config").textContent = state.llmStatusError || (config
-    ? `OpenAI · ${config.model} · ${config.configured ? "已設定憑證（尚需實際呼叫驗證）" : "尚未設定憑證"}` : "正在讀取後端設定…");
+    ? `${config.label??config.provider} · ${config.model} · ${config.configured ? "已設定憑證（尚需實際呼叫驗證）" : "尚未設定憑證"}` : "正在讀取後端設定…");
   byId("llm-input").hidden = !evidence;
   if (evidence) byId("llm-input").href = `/api/llm/input/${encodeURIComponent(evidence.clip_id)}`;
   else byId("llm-input").removeAttribute("href");
   byId("llm-status").textContent = state.llmBusy
-    ? (state.llmPendingClip === evidence?.clip_id ? "正在向 OpenAI 取得分析，請稍候；不會自動重試。" : "另一個片段正在分析；切換畫面不會取消已送出的請求。")
+    ? (state.llmPendingClip === evidence?.clip_id ? "正在向選定的 LLM 取得分析，請稍候；不會自動重試。" : "另一個片段正在分析；切換畫面不會取消已送出的請求。")
     : key && state.llmErrors.has(key) ? state.llmErrors.get(key)
       : result ? "已取得模型回應；可點擊證據引用核對來源影格。"
         : !evidence ? "此片段沒有 S2 證據，請選擇研究註解片段。"
@@ -271,7 +275,9 @@ function renderLLM() {
   if (!result) return;
   byId("llm-summary").textContent = result.review.summary;
   renderReviewSections(result.review, evidence, byId("llm-sections"), "llm-reference");
-  byId("llm-result-meta").textContent = `${result.model} · ${result.cached ? "服務快取" : "本次模型回應"} · 格式與引用檢查通過；尚未驗證文字結論的正確性。`;
+  const usage = result.usage ?? {};
+  const tokens = [["輸入",usage.input_tokens],["輸出",usage.output_tokens],["推理",usage.thought_tokens],["合計",usage.total_tokens]].filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([label,v])=>`${label} ${v}`).join(" / ");
+  byId("llm-result-meta").textContent = `${result.model} · ${result.cached ? "服務快取" : "本次模型回應"} · 格式與引用檢查通過；尚未驗證文字結論的正確性。${tokens ? " Token：" + tokens + "。" : ""}`;
 }
 
 function renderSavedReview(entry) {
@@ -328,12 +334,13 @@ function renderReviewSections(review, evidence, container, referenceClass) {
 
 async function analyzeWithLLM() {
   if (!state.evidence || !state.llmStatus?.configured || state.llmBusy) return;
+  if (!window.confirm("確認資料符合授權與 選定服務的條款，且不含個資或機密？免費服務可能使用輸入與輸出改善服務或人工審閱；付費專案可能計費。")) return;
   const evidence = state.evidence, key = reviewKey(evidence);
   state.llmBusy = true; state.llmPendingClip = evidence.clip_id; state.llmErrors.delete(key); renderLLM();
   try {
     const result = validateLLMReview(await llmJson("/api/llm/analyze", {
       method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "basketball-tactics" },
-      body: JSON.stringify({ clip_id: evidence.clip_id }), signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({ clip_id: evidence.clip_id, consent: true, revision: state.llmStatus?.revision??0 }), signal: AbortSignal.timeout(210000),
     }), evidence);
     state.llmReviews.set(key, result);
   } catch (error) {
@@ -646,6 +653,68 @@ function drawPlayerNames(frame, transform, width, height) {
   ctx.restore();
 }
 
+function drawFullRoster(doc, frameIndex, transform) {
+  const f=doc.frames[frameIndex], radius=Math.max(11,transform.scale*1.05);
+  ctx.save();
+  if(byId("show-trails").checked){
+    const rawWindow=byId("trail-window").value;
+    const ms=rawWindow==="all"?3000:Math.min(3000,Number(rawWindow)||3000);
+    const first=Math.max(0,frameIndex-180);
+    for(let j=0;j<10;j++){
+      ctx.strokeStyle=colorFor(f.players[j].team_id);ctx.lineWidth=1.8;ctx.globalAlpha=.55;
+      for(let k=first+1;k<=frameIndex;k++){
+        const a=doc.frames[k-1],b=doc.frames[k],x=a.players[j],y=b.players[j];
+        if(f.t_ms-a.t_ms>ms||a.shot_id!==f.shot_id||b.shot_id!==f.shot_id||
+           y.break_before||[x,y].some(v=>["hypothetical_unanchored","blocked_gap_hold"].includes(v.position_source)))continue;
+        const pa=transform.map(x.x,x.y),pb=transform.map(y.x,y.y);
+        ctx.setLineDash(x.position_source==="observed"&&y.position_source==="observed"?[]:[4,4]);
+        ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();
+      }
+    }
+    // Orange trail: only screened proxy anchors or supported interpolation.
+    ctx.strokeStyle="#c96c20";ctx.lineWidth=2.4;ctx.globalAlpha=.88;
+    for(const edge of ballTrailEdges(doc,frameIndex,ms)){
+      const pa=transform.map(edge.a.x,edge.a.y),pb=transform.map(edge.b.x,edge.b.y);
+      ctx.setLineDash(edge.interpolated?[4,4]:[]);
+      ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+  // Draw the real-observation slots last so hypothesized markers do not obscure them.
+  const ordered=[...f.players].sort((a,b)=>Number(a.position_source==="observed")-Number(b.position_source==="observed"));
+  for(const point of ordered){
+    const p=transform.map(point.x,point.y),obs=point.position_source==="observed",ghost=point.position_source==="hypothetical_unanchored";
+    const color=colorFor(point.team_id);
+    ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);
+    ctx.fillStyle=color;ctx.strokeStyle=ghost?color:"#fff1cc";ctx.lineWidth=ghost?2.5:1.8;
+    ctx.setLineDash(obs?[]:ghost?[2,3]:[5,4]);
+    if(!ghost){ctx.globalAlpha=obs?1:.52;ctx.fill();}
+    ctx.globalAlpha=1;ctx.stroke();ctx.setLineDash([]);
+    ctx.font='600 10px "Segoe UI", sans-serif';ctx.textAlign="center";ctx.textBaseline="middle";
+    if(ghost){ctx.fillStyle="#16191cbb";ctx.fillRect(p.x-12,p.y-7,24,14);}
+    ctx.fillStyle="#fff";ctx.fillText(point.player_id,p.x,p.y);
+  }
+  if(doc.kind==="video-ball-3d-replay-1.0.0"){
+    const p=transform.map(f.ball.x,f.ball.y),r=Math.max(6,transform.scale*.65)*(1+f.ball.z/40);
+    ctx.setLineDash([]);ctx.globalAlpha=.28;ctx.fillStyle="#171717";ctx.beginPath();ctx.ellipse(p.x,p.y,r*1.35,r*.65,0,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=1;ctx.fillStyle="#e58b31";ctx.strokeStyle="#fff4d3";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();return;
+  }
+  const ball=transform.map(f.ball.x,f.ball.y),src=f.ball.position_source;
+  const projected=["ball_plane_projection","smoothed_holder_ground_proxy","synthetic_shot_flight"].includes(src),interpolated=["ball_linear_interpolation","smoothed_unresolved_proxy"].includes(src);
+  const label=ballSourceLabel(f.ball),br=Math.max(6,transform.scale*.65);
+  ctx.globalAlpha=1;ctx.setLineDash(projected?[]:[3,3]);
+  ctx.strokeStyle=projected?"#fff4d3":"#dc832f";ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.arc(ball.x,ball.y,br,0,Math.PI*2);
+  if(projected||interpolated){ctx.fillStyle="#e58b31";ctx.globalAlpha=projected?1:.55;ctx.fill();}
+  ctx.globalAlpha=1;ctx.stroke();
+  ctx.setLineDash([]);ctx.fillStyle="#29251b";ctx.font='600 11px "Segoe UI", sans-serif';
+  ctx.textAlign="center";ctx.textBaseline="top";
+  const tw=ctx.measureText(label).width+12;
+  ctx.fillRect(ball.x-tw/2,ball.y+br+3,tw,16);
+  ctx.fillStyle="#ffe0a0";ctx.fillText(label,ball.x,ball.y+br+4);
+  ctx.restore();
+}
+
 function draw(frameIndex) {
   const box = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = box.width, height = box.height;
@@ -656,6 +725,7 @@ function draw(frameIndex) {
   const transform = courtTransform(width, height, court, byId("flip-y").checked, 3);
   drawCourt(transform);
   if (!state.clip) return;
+  if(fullRoster?.active()){drawFullRoster(fullRoster.document(),frameIndex,transform);return;}
   const frame = state.clip.frames[frameIndex];
   const research = byId("show-annotations").checked ? annotationAtFrame(state.clip, frameIndex) : null;
   if (byId("show-trails").checked) {
@@ -671,6 +741,16 @@ function draw(frameIndex) {
     }
   }
   ctx.globalAlpha = 1;
+  // Estimated positions are ghosts, not replay observations or hit-test points.
+  ctx.save();
+  for (const point of videoRepair?.points(frameIndex) ?? []) {
+    const p = transform.map(point.x, point.y), radius = Math.max(9,transform.scale*1.25);
+    ctx.strokeStyle="#ffdfa2"; ctx.lineWidth=2; ctx.setLineDash([4,3]); ctx.beginPath();
+    ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#ffdfa2";ctx.font='600 11px "Segoe UI", sans-serif';
+    ctx.textAlign="center";ctx.textBaseline="bottom";ctx.fillText(point.player_id+" · 推估",p.x,p.y-radius-3);
+  }
+  ctx.restore();
   for (const point of frame.players) {
     const p = transform.map(point.x, point.y), meta = state.clip.players.find(row => row.player_id === point.player_id);
     const selected = state.selected === point.player_id, radius = Math.max(10, transform.scale * 1.25);
@@ -698,7 +778,7 @@ function render() {
   const index = frameAtTime(state.clip.frames, state.cursor), frame = state.clip.frames[index];
   byId("timeline").value = String(state.cursor); byId("elapsed").textContent = elapsedText(state.cursor);
   byId("frame-counter").textContent = `影格 ${index + 1} / ${state.clip.frames.length}`;
-  byId("period-label").textContent = frame.period <= 4 ? `Q${frame.period}` : `OT${frame.period - 4}`;
+  byId("period-label").textContent = !Number.isInteger(frame.period) ? "節次未知" : frame.period <= 4 ? `Q${frame.period}` : `OT${frame.period - 4}`;
   byId("game-clock").textContent = clockText(frame.game_clock_s);
   byId("shot-clock").textContent = Number.isFinite(frame.shot_clock_s) ? frame.shot_clock_s.toFixed(2) : "—";
   byId("previous").disabled = index === 0; byId("next").disabled = index === state.clip.frames.length - 1;
@@ -709,7 +789,10 @@ function render() {
     row.coordinates.textContent = point ? `x ${point.x.toFixed(1)} · y ${point.y.toFixed(1)} ft` : "此影格缺少位置";
     if (point) row.jersey.style.background = colorFor(point.team_id);
   }
-  byId("ball-info").textContent = frame.ball ? `x ${frame.ball.x.toFixed(1)} · y ${frame.ball.y.toFixed(1)} ft` : "此影格缺少位置";
+  const displayBall=fullRoster?.active()?fullRoster.document().frames[index].ball:null;
+  byId("ball-info").textContent = displayBall
+    ? `${ballSourceLabel(displayBall)} · x ${displayBall.x.toFixed(1)} · y ${displayBall.y.toFixed(1)} ft（示意）`
+    : frame.ball ? `x ${frame.ball.x.toFixed(1)} · y ${frame.ball.y.toFixed(1)} ft` : "此影格缺少位置";
   const count = (state.clip.quality?.warnings ?? []).filter(w => w.frame_index === index).length;
   byId("current-quality").textContent = count ? `此影格 ${count} 則` : "目前無警告";
   byId("current-quality").classList.toggle("warning", count > 0);
@@ -722,6 +805,9 @@ function render() {
       ? "目前畫面不在這段配合的時間範圍內，已隱藏角色標記。" : `目前配合階段：${stage.label} · 影格 ${index+1}`;
   }
   draw(index);
+  videoRepair?.frame(index);
+  if(fullRoster?.active())byId("repair-overlay-indicator").hidden=true;
+  fullRoster?.frame(index);
   ui?.frame(index);
   workstation?.frame(index);
 }
@@ -754,8 +840,14 @@ async function loadClip(clipId) {
   renderTacticalReview();
   renderLLM(); renderSavedReview(null); buildTactics(null);
   ui?.loading();
+  videoAnalysis?.clear();
+  const entry = state.manifest.clips.find(row => row.clip_id === clipId);
+  const catalogVideo=(entry?.source_kind??state.manifest.dataset?.source_kind)==='video_tracking';
+  if(catalogVideo)videoAnalysis?.pending();
+  videoRepair?.clear();
+  fullRoster?.clear();
+  if (state.clip) draw(frameAtTime(state.clip.frames,state.cursor));
   try {
-    const entry = state.manifest.clips.find(row => row.clip_id === clipId);
     const clipDocument = await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)), state.controller.signal, true);
     const clip = validateClip(clipDocument.data, entry);
     if (loadId !== state.loadId) return;
@@ -831,15 +923,21 @@ async function loadClip(clipId) {
     state.clip = clip; state.cursor = namedPlays?.candidates[0]?.anchor.t_ms ?? tactics?.candidates[0]?.anchor.t_ms ?? (clip.research_annotations ? clip.frames[clip.research_annotations.window.start_frame_index].t_ms : 0); state.selected = null;
     state.colors = new Map(clip.teams.map((team, index) => [team.team_id, palette[index % palette.length]]));
     const home = clip.teams.find(t => t.side === "home"), away = clip.teams.find(t => t.side === "visitor");
-    byId("match-title").textContent = `${away?.abbreviation ?? "客隊"} @ ${home?.abbreviation ?? "主隊"}`;
-    byId("match-description").textContent = `${clip.game?.game_date ?? "日期未知"} · event ${clip.source_event?.event_id ?? "—"} · 真實追蹤片段`;
+    const video = clip.provenance?.source_kind === "video_tracking";
+    byId("match-title").textContent = video ? clip.teams.map(t=>t.name).join(" / ") : `${away?.abbreviation ?? "客隊"} @ ${home?.abbreviation ?? "主隊"}`;
+    byId("names-label").textContent = video ? "追蹤 ID" : "姓名";
+    const sourceWindow=clip.provenance?.video_source;
+    const windowLabel=sourceWindow?.start_ms!==undefined? ` · 原影片 ${formatMediaTime(sourceWindow.start_ms)}–${formatMediaTime(sourceWindow.end_ms)}`:"";
+    byId("match-description").textContent = video ? `${clip.provenance.source_video} · ${clip.provenance.is_synthetic ? "合成測試" : "影片估測"} · 影片觀測回放${windowLabel}` : `${clip.game?.game_date ?? "日期未知"} · event ${clip.source_event?.event_id ?? "—"} · 真實追蹤片段`;
     byId("duration-stat").textContent = `${(entry.duration_ms / 1000).toFixed(2)} s`;
-    byId("frames-stat").textContent = String(clip.frames.length); byId("players-stat").textContent = `${clip.players.length} 位球員 · 球位置依觀測顯示`;
+    byId("frames-stat").textContent = String(clip.frames.length); byId("players-stat").textContent = video ? `${clip.players.length} 個追蹤 ID · 球位置 ${clip.quality?.summary?.ball_observed_frames ?? "—"}/${clip.frames.length} 格` : `${clip.players.length} 位球員 · 球位置依觀測顯示`;
     byId("timeline").max = String(clip.timeline.duration_ms); byId("total-time").textContent = elapsedText(clip.timeline.duration_ms);
     buildRoster(); buildWarnings(); buildAnnotations(); buildEvidence(entry); buildTactics(entry); renderTacticalReview(); buildNamedPlays(entry); setEnabled(true);
     const preferred = state.namedPlays?.candidates.find(c=>c.name===byId("pattern-filter").value);
     if(preferred){state.namedPlayId=preferred.candidate_id;state.cursor=preferred.anchor.t_ms;byId("named-play-select").value=preferred.candidate_id;renderNamedPlayDetails();}
     ui?.loaded();
+    if (video) { videoAnalysis?.load(entry,clipDocument.digest,clip); videoRepair?.bind(clip,clipDocument.digest); fullRoster?.bind(clip,clipDocument.digest); }
+    else if(catalogVideo)videoAnalysis?.clear();
     byId("research-start").disabled = !clip.research_annotations;
     render(); status.hidden = true;
   } catch (error) {
@@ -852,6 +950,7 @@ async function loadClip(clipId) {
     state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
     buildEvidence(null); buildTactics(null); renderTacticalReview(); buildNamedPlays(null);
     ui?.loaded();
+    if(catalogVideo)videoAnalysis?.unavailable();
     status.hidden = false; status.className = "load-status error"; status.textContent = `${error.message} 請確認本機匯出資料與 JSON 0.2.0 規格。`;
   }
 }
@@ -903,7 +1002,7 @@ function populateClipOptions(query = "") {
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 document.addEventListener("keydown", event => { if (event.code === "Space" && [document.body, canvas].includes(event.target)) { event.preventDefault(); togglePlay(); } });
 canvas.addEventListener("click", event => {
-  if (!state.clip) return;
+  if (!state.clip || fullRoster?.active()) return;
   const box = canvas.getBoundingClientRect(), transform = courtTransform(box.width, box.height, state.clip.coordinate_system, byId("flip-y").checked, 3);
   const frame = state.clip.frames[frameAtTime(state.clip.frames, state.cursor)];
   const nearest = frame.players.map(p => { const screen = transform.map(p.x, p.y); return { point: p, distance: Math.hypot(screen.x - (event.clientX - box.left), screen.y - (event.clientY - box.top)) }; }).sort((a, b) => a.distance - b.distance)[0];
@@ -915,6 +1014,9 @@ ui = createWorkbench({ state, loadClip, seek: setTime, render, workstation,
   readClip: async entry => validateClip(await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)).href), entry),
   runs: annotationRuns, patternNames: NAMED_PATTERN_NAMES });
 namedLLM=createNamedLLM({state,seek:setTime,render});
+videoAnalysis=createVideoAnalysis({seek:setTime,getTime:()=>state.cursor});
+videoRepair=createVideoRepair({seek:setTime,redraw:render});
+fullRoster=createFullRoster({redraw:render});
 new ResizeObserver(render).observe(canvas);
 refreshLLMStatus();
 
@@ -926,7 +1028,11 @@ try {
   const summary = state.manifest.collection_summary;
   const prototype = state.manifest.prototype_summary;
   const namedSummary = state.manifest.named_play_summary;
-  if (namedSummary) {
+  if (state.manifest.dataset?.source_kind === "video_tracking") {
+    byId("library-source").textContent = "影片追蹤 · 估測資料";
+    byId("collection-note").hidden = false;
+    byId("collection-note").textContent = "影片估測座標，匿名追蹤 ID 可能斷裂或重複代表同一球員。時鐘與缺球不補值；匯入片段支援可核對的觀測摘要與選用 LLM 解讀，不辨識具名戰術。";
+  } else if (namedSummary) {
     byId("collection-note").hidden = false;
     const counts = namedSummary.candidates_by_pattern;
     const distribution = Object.entries(counts).map(([key,count])=>`${NAMED_PATTERN_NAMES[key] ?? key} ${count}`).join("、");
@@ -940,8 +1046,84 @@ try {
     byId("collection-note").hidden = false;
     byId("collection-note").textContent = `完整單場 · ${summary.source_event_count} 個來源事件，${summary.converted_event_count} 個可轉換，${summary.rejected_event_count} 個因空資料或時間衝突保留錯誤紀錄 · ${state.manifest.clips.length} 個回放片段 · ${reported} 份已存分析報告。事件視窗有重疊，event 不等於完整進攻回合。`;
   }
-  await loadClip(selected);
+  if (selected) await loadClip(selected);
+  else {
+    const status = byId("load-status");
+    status.hidden = false; status.textContent = "尚無片段。請使用上方「匯入影片」。";
+    byId("match-title").textContent = "等待匯入"; setEnabled(false); draw(0);
+  }
 } catch (error) {
   const status = byId("load-status"); status.hidden = false; status.className = "load-status error";
   status.textContent = `${error.message} 請先準備 Backend 匯出的片段資料。`; draw(0);
 }
+
+// Imported clips join the existing catalog without a page or server restart.
+createVideoImport({onSelect: async clipId => {
+  state.manifest = validateManifest(await fetchJson("/data/manifest.json"));
+  if (!state.manifest.clips.some(e=>e.clip_id===clipId)) throw new Error("匯入片段尚未進入片段庫。");
+  byId("clip-search").value = "";
+  byId("clip-search").disabled = false;
+  ui.catalog();
+  byId("game-select").value = "all";
+  byId("clip-kind").value = "all";
+  byId("pattern-filter").value = "all";
+  workstation?.syncFilters();
+  populateClipOptions();
+  byId("clip-select").value = clipId;
+  await loadClip(clipId);
+  if (state.clip?.clip_id !== clipId) throw new Error("片段未能通過回放驗證。");
+}});
+
+
+// Provider configuration is process-local. Never persist or echo a key.
+const settingsDialog=byId("llm-settings-dialog"), providerSelect=byId("llm-provider"),
+      modelInput=byId("llm-model"), keyInput=byId("llm-api-key"), settingsStatus=byId("llm-settings-status");
+const modelChoice=byId("llm-model-choice"), listButton=byId("llm-list-models");
+const suggestedModels={gemini:["gemini-2.5-flash","gemini-2.5-pro"],openai:["gpt-4o-mini"],claude:[],groq:[],ollama:["llama3.2:3b"]};
+function populateModels(models){
+  modelChoice.replaceChildren(new Option("自訂模型 ID", ""));
+  for(const m of models)modelChoice.add(new Option(m,m));
+  modelChoice.value=models.includes(modelInput.value)?modelInput.value:"";
+}
+modelChoice.addEventListener("change",()=>{if(modelChoice.value)modelInput.value=modelChoice.value;});
+modelInput.addEventListener("input",()=>{modelChoice.value=modelInput.value;});
+listButton.addEventListener("click",async()=>{
+  const p=providerSelect.value; listButton.disabled=true; providerSelect.disabled=true;
+  byId("llm-settings-save").disabled=true;
+  try{
+    const result=await llmJson("/api/llm/models",{method:"POST",headers:{"Content-Type":"application/json","X-Requested-With":"basketball-tactics"},body:JSON.stringify({provider:p,api_key:keyInput.value})});
+    if(!settingsDialog.open||providerSelect.value!==p)return;
+    populateModels(result.models);
+    settingsStatus.textContent=`連線成功：${result.models.length} 個模型${result.partial?"（部分清單）":""}；不保證所有模型支援戰術講評。`;
+  }catch(e){settingsStatus.textContent=e.message;}finally{listButton.disabled=false;providerSelect.disabled=false;byId("llm-settings-save").disabled=false;}
+});
+function syncProviderFields(){
+  const p=providerSelect.value;
+  byId("llm-model-label").hidden=p==="offline";
+  byId("llm-key-label").hidden=p==="offline"||p==="ollama";
+  byId("llm-model-choice-label").hidden=p==="offline";
+  listButton.hidden=p==="offline";
+  populateModels(suggestedModels[p]??[]);
+  keyInput.value="";
+}
+providerSelect.addEventListener("change",()=>{modelInput.value=suggestedModels[providerSelect.value]?.[0]??"";syncProviderFields();settingsStatus.textContent="建議模型未驗證；可查詢目前可用清單。";});
+byId("open-llm-settings").addEventListener("click",async()=>{
+  settingsDialog.showModal();settingsStatus.textContent="讀取設定…";keyInput.value="";
+  try{const c=await llmJson("/api/llm/config");providerSelect.value=c.provider;modelInput.value=c.model??"";syncProviderFields();
+    settingsStatus.textContent=c.configured?"目前已設定 "+c.label+"；重新套用請輸入金鑰。":c.reason;
+  }catch{settingsStatus.textContent="無法讀取設定。";}
+});
+byId("close-llm-settings").addEventListener("click",()=>settingsDialog.close());
+settingsDialog.addEventListener("close",()=>{keyInput.value="";});
+byId("llm-settings-save").addEventListener("click",async()=>{
+  const button=byId("llm-settings-save");button.disabled=true;
+  try{
+    const c=await llmJson("/api/llm/config",{method:"POST",headers:{"Content-Type":"application/json","X-Requested-With":"basketball-tactics"},
+      body:JSON.stringify({provider:providerSelect.value,model:modelInput.value,api_key:keyInput.value})});
+    keyInput.value="";settingsStatus.textContent="已套用 "+c.label+"；未呼叫 API。";
+    document.dispatchEvent(new CustomEvent("courtside-llm-settings",{detail:c}));
+    void refreshLLMStatus();
+    settingsDialog.close();
+  }catch(e){keyInput.value="";settingsStatus.textContent=e.message;}finally{button.disabled=false;}
+});
+byId("video-llm-settings").addEventListener("click",()=>byId("open-llm-settings").click());

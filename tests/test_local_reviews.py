@@ -27,7 +27,7 @@ def inputs():
 def test_publish_preserves_all_input_files_and_never_calls_api(inputs, tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("Publishing a saved report must never call a model API")
-    monkeypatch.setattr("basketball_tactics.llm.openai_request", forbidden)
+    monkeypatch.setattr("basketball_tactics.llm.gemini_request", forbidden)
     base, reports = inputs
     output = tmp_path / "saved"
     receipt = build_collection(base, reports, output)

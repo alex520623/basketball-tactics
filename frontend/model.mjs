@@ -4,7 +4,7 @@ const finite = value => typeof value === "number" && Number.isFinite(value);
 export const NAMED_PATTERN_NAMES = {horns:"Horns",floppy:"Floppy",elevator:"Elevator",flex:"Flex",chicago:"Chicago",spain_pnr:"Spain Pick-and-Roll",princeton:"Princeton",triangle:"Triangle",motion:"Motion"};
 
 export function validateManifest(manifest) {
-  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || !manifest.clips.length) {
+  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || (!manifest.clips.length && manifest.web_import_enabled !== true)) {
     throw new Error("無可用片段，或資料版本不是 0.2.0。");
   }
   const ids = new Set();
@@ -217,14 +217,14 @@ export function validateEvidence(data, clip) {
 export function validateLLMReview(result, evidence) {
   if (result?.kind !== "llm_evidence_review" || result.schema_version !== "1.0.0" ||
       result.clip_id !== evidence.clip_id || result.review?.clip_id !== evidence.clip_id ||
-      result.provider !== "openai" || typeof result.model !== "string" ||
+      !["openai","gemini","claude","ollama","groq"].includes(result.provider) || typeof result.model !== "string" ||
       result.validation?.schema_and_references !== "passed" || result.validation.semantic_accuracy_verified !== false ||
       typeof result.review.summary !== "string" || !result.review.summary.trim()) throw new Error("LLM 回應來源、片段或格式不一致。");
   validateReviewContents(result.review, evidence);
   return result;
 }
 
-function validateReviewContents(review, evidence) {
+export function validateReviewContents(review, evidence) {
   if (review?.clip_id !== evidence.clip_id || typeof review.summary !== "string" || !review.summary.trim()) {
     throw new Error("報告片段或摘要無法核對。");
   }

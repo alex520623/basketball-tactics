@@ -1,0 +1,2 @@
+# Release architecture
+Browser ES modules → loopback Python preview HTTP server → ImportManager → I3 tracking in separate nbacv environment → I4A quality screening → I5B verified export → E6 reconstruction → display/analysis variants → explicit LLM review/Q&A. Provider settings are process-local. Original observations and experimental reconstruction remain distinct. The server binds 127.0.0.1; do not expose it as a public service. See existing architecture.md for earlier design.

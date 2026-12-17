@@ -5,7 +5,7 @@
 ## 啟動與操作
 
 ```powershell
-cd C:\Users\TraiLab007\MyProject\basket
+cd C:\path\to\basketball-tactics
 .\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/named-llm-reviews-20261130 --port 8014
 ```
 

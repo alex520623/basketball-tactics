@@ -296,3 +296,13 @@ players metadata 要收集整個 clip 出現的球員，不能只取第一影格
 
 S2／S3 的速度、距離、模式與解釋另定衍生結果格式，需標示計算方法與證據來源。
 其他比賽仍須驗證，不能只憑單場 sample 宣稱全庫相容。
+
+## Phase I1：影片追蹤來源（回放驗證擴充）
+
+I1 仍使用 0.2.0 的核心 manifest／clip／frames／trajectories 結構，新增來源分流。
+影片匯出為獨立資料目錄，現有 SportVU 語意、來源檔與匯出流程不改動。
+詳細轉換、欄位說明及本機測試見 [影片追蹤匯入](video-import-i1.md)。
+影片來源的 game、event、moment、節次與比賽時鐘未知時使用 null，
+時間戳是影片內時間，非 SportVU timestamp；座標與 ID 為 CV 估測。
+I1 僅驗證 S1 回放；不產生 S2／S3 依據，也不執行依賴真實比賽 ID 的分析。
+跨來源共用格式仍須團隊確認。

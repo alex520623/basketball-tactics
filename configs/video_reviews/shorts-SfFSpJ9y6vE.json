@@ -1,0 +1,206 @@
+{
+  "classification": "manual_visual_review_clip_specific",
+  "video_sha256": "f16b3daada6f4f3fd06027429548c4b0c90b4fcbb1bb88e24c44f1672767befa",
+  "frame_count": 384,
+  "review_manifest_sha256": "bf0b259b20cee8d3fcaaa794846acf7265c696e0f5c88874fe7ab1ceb89d6063",
+  "dimensions": [
+    608,
+    1080
+  ],
+  "pair_labels": [
+    {
+      "frame_index": 314,
+      "label": "cut",
+      "rationale": "gameplay court to player close-up",
+      "image": "cut_pairs/pair_00314.jpg",
+      "sha256": "be7e09d223c6dff40e8e6b585f7952e79d0442a2bb8dde16ea0aa6d8843ef270"
+    },
+    {
+      "frame_index": 346,
+      "label": "no_cut",
+      "rationale": "same player close-up from moving camera",
+      "image": "cut_pairs/pair_00346.jpg",
+      "sha256": "a5df23d8c468c399984b6323f1aa29d404cd59de11ef5468b9b489acccac1e71"
+    },
+    {
+      "frame_index": 200,
+      "label": "no_cut",
+      "rationale": "brightness change within same basketball view",
+      "image": "cut_pairs/pair_00200.jpg",
+      "sha256": "c7fdff5fe440fbfbc8e62d4bfeb5ecfcf8ba377dfec8af640cb56ef43651c254"
+    },
+    {
+      "frame_index": 360,
+      "label": "cut",
+      "rationale": "player close-up to bench/crowd reaction",
+      "image": "cut_pairs/pair_00360.jpg",
+      "sha256": "89bec93a2d2a16035bb88d3dbd752b3681a538e349f4ee2949d8fe8967ba4b63"
+    },
+    {
+      "frame_index": 353,
+      "label": "no_cut",
+      "rationale": "same player close-up",
+      "image": "cut_pairs/pair_00353.jpg",
+      "sha256": "98e518223d3436a5647d07f90211b67cc4c854f7c5284678e5c7816f87091efc"
+    },
+    {
+      "frame_index": 322,
+      "label": "no_cut",
+      "rationale": "same player close-up",
+      "image": "cut_pairs/pair_00322.jpg",
+      "sha256": "f33b1480307604591145f17e5dc451a330d73b42ab97ccdbde41cafcfad74a2a"
+    }
+  ],
+  "excluded_ranges": [
+    {
+      "start_frame": 314,
+      "end_frame": 359,
+      "reason": "player_closeup"
+    },
+    {
+      "start_frame": 360,
+      "end_frame": 383,
+      "reason": "bench_crowd_reaction"
+    }
+  ],
+  "review_scope": "Cut pairs and sampled stills were inspected, not every intervening frame; the excluded intervals are conservative, clip-specific review decisions.",
+  "heuristic_trial": {
+    "histogram_threshold": 0.35,
+    "gray_difference_threshold": 0.2,
+    "scope": "tuned_on_this_clip_not_independent_validation"
+  },
+  "calibration_reference": {
+    "frame_index": 219,
+    "image": "frames/frame_00219_original.jpg",
+    "sha256": "09e1873442ca2779ca522852e184bb01f176fe28854e2afff1f8d1495df1b967",
+    "orientation": "visible basket end x=0; far sideline y=0; clip-local convention only",
+    "annotation_method": "Approximate manual line-center samples from original still, white line bands visually inspected; not survey-grade truth.",
+    "reference": "https://official.nba.com/rule-no-1-court-dimensions-equipment/",
+    "fit_lines": [
+      {
+        "name": "baseline",
+        "axis": "x",
+        "value_ft": 0,
+        "pixels": [
+          [
+            23,
+            616
+          ],
+          [
+            56,
+            588
+          ],
+          [
+            96,
+            554
+          ]
+        ]
+      },
+      {
+        "name": "free_throw_outer_line",
+        "axis": "x",
+        "value_ft": 19,
+        "pixels": [
+          [
+            577,
+            768
+          ],
+          [
+            520,
+            845
+          ],
+          [
+            451,
+            939
+          ]
+        ]
+      },
+      {
+        "name": "far_lane_outer_edge",
+        "axis": "y",
+        "value_ft": 17,
+        "pixels": [
+          [
+            330,
+            738
+          ],
+          [
+            405,
+            744
+          ],
+          [
+            475,
+            749
+          ],
+          [
+            550,
+            754
+          ]
+        ]
+      },
+      {
+        "name": "near_lane_outer_edge",
+        "axis": "y",
+        "value_ft": 33,
+        "pixels": [
+          [
+            135,
+            947
+          ],
+          [
+            235,
+            955
+          ],
+          [
+            390,
+            966
+          ]
+        ]
+      }
+    ],
+    "heldout_lines": [
+      {
+        "name": "far_sideline",
+        "axis": "y",
+        "value_ft": 0,
+        "pixels": [
+          [
+            140,
+            537
+          ],
+          [
+            350,
+            551
+          ],
+          [
+            550,
+            564
+          ]
+        ]
+      },
+      {
+        "name": "far_corner_three_point_straight",
+        "axis": "y",
+        "value_ft": 3,
+        "pixels": [
+          [
+            100,
+            565
+          ],
+          [
+            175,
+            571
+          ],
+          [
+            350,
+            582
+          ],
+          [
+            480,
+            591
+          ]
+        ]
+      }
+    ]
+  }
+}

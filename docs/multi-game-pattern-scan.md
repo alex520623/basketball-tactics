@@ -79,7 +79,7 @@ Python **194 passed**，JavaScript **40 passed**，pip check 與 git diff --chec
 ## 啟動與重現
 
 ```powershell
-cd C:\Users\TraiLab007\MyProject\basket
+cd C:\path\to\basketball-tactics
 .\.venv\Scripts\python.exe -m basketball_tactics.preview --data-dir outputs/multi-game-patterns-20261129/collection --port 8012
 ```
 

@@ -1,0 +1,479 @@
+{
+  "classification": "clip_specific_extension_and_raw_observation_recovery",
+  "video_sha256": "f16b3daada6f4f3fd06027429548c4b0c90b4fcbb1bb88e24c44f1672767befa",
+  "frame_count": 384,
+  "dimensions": [
+    608,
+    1080
+  ],
+  "review_manifest_sha256": "bf0b259b20cee8d3fcaaa794846acf7265c696e0f5c88874fe7ab1ceb89d6063",
+  "i4b3_motion_report_sha256": "781e09bcc908eb812e7b596548b4b7f2ba8fffa03d8299b4a060b1dffd29d46f",
+  "i4b3_homographies_sha256": "7aff4a9fb9341e072f1319bfc477010adc92cc325837ce6769dac9c466ed10e3",
+  "i4b3_tracking_sha256": "c922a19a4db3e1e3d6c5c139f6c1bf3f527f1f3fe7d61dc51f309e7a906e9291",
+  "i4b2_tracking_sha256": "bddf349aeb3b2d6f99352e49484b8755eba3cc4f7fc3a24dc49b0c2fc62397f8",
+  "i3_tracking_qa_sha256": "0bd78ac791c66d9d232b69e9cb452bfefe9e575d028f4bdd65e0845fb31f2931",
+  "orientation": "visible basket end x=0; far sideline y=0; clip-local convention only",
+  "source_range": [
+    195,
+    274
+  ],
+  "reviewed_game_range": [
+    0,
+    313
+  ],
+  "annotation_method": "Approximate centers of visible court line bands; 313 uses the left panel of reviewed pair 314, excluding its 38-px header. Checkpoints are not fit inputs.",
+  "annotation_reference": "https://official.nba.com/rule-no-1-court-dimensions-equipment/",
+  "directions": [
+    {
+      "start_frame": 195,
+      "checkpoints": [
+        {
+          "frame_index": 164,
+          "image": "frames/frame_00164_original.jpg",
+          "sha256": "ff283b5c42e7094c43332897180ad8473352cc2161905a7c5d814f7f9ae0a220",
+          "crop_xywh": null,
+          "lines": [
+            {
+              "name": "far_sideline",
+              "axis": "y",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  30,
+                  396
+                ],
+                [
+                  160,
+                  406
+                ],
+                [
+                  350,
+                  419
+                ],
+                [
+                  550,
+                  432
+                ]
+              ]
+            },
+            {
+              "name": "free_throw_outer_line",
+              "axis": "x",
+              "value_ft": 19,
+              "pixels": [
+                [
+                  411,
+                  637
+                ],
+                [
+                  368,
+                  691
+                ],
+                [
+                  305,
+                  775
+                ],
+                [
+                  238,
+                  867
+                ]
+              ]
+            },
+            {
+              "name": "far_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 17,
+              "pixels": [
+                [
+                  20,
+                  606
+                ],
+                [
+                  165,
+                  617
+                ],
+                [
+                  355,
+                  631
+                ]
+              ]
+            },
+            {
+              "name": "near_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 33,
+              "pixels": [
+                [
+                  25,
+                  856
+                ],
+                [
+                  140,
+                  862
+                ],
+                [
+                  228,
+                  870
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "frame_index": 115,
+          "image": "frames/frame_00115_original.jpg",
+          "sha256": "1b3f835da29bf08a858aae89f22783be45873d9a9f2eda42de3efed27a1934b4",
+          "crop_xywh": null,
+          "lines": [
+            {
+              "name": "far_sideline",
+              "axis": "y",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  40,
+                  360
+                ],
+                [
+                  180,
+                  370
+                ],
+                [
+                  415,
+                  389
+                ],
+                [
+                  580,
+                  402
+                ]
+              ]
+            },
+            {
+              "name": "free_throw_outer_line",
+              "axis": "x",
+              "value_ft": 19,
+              "pixels": [
+                [
+                  431,
+                  593
+                ],
+                [
+                  406,
+                  625
+                ],
+                [
+                  341,
+                  710
+                ],
+                [
+                  273,
+                  804
+                ]
+              ]
+            },
+            {
+              "name": "far_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 17,
+              "pixels": [
+                [
+                  20,
+                  553
+                ],
+                [
+                  230,
+                  572
+                ],
+                [
+                  410,
+                  588
+                ]
+              ]
+            },
+            {
+              "name": "near_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 33,
+              "pixels": [
+                [
+                  20,
+                  782
+                ],
+                [
+                  160,
+                  797
+                ],
+                [
+                  260,
+                  807
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "frame_index": 55,
+          "image": "frames/frame_00055_original.jpg",
+          "sha256": "1b18b846bcc944ed3be2b681031c4b6602838d98c79262713f0d787683771bbb",
+          "crop_xywh": null,
+          "lines": [
+            {
+              "name": "far_sideline",
+              "axis": "y",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  40,
+                  320
+                ],
+                [
+                  180,
+                  330
+                ],
+                [
+                  330,
+                  340
+                ],
+                [
+                  580,
+                  355
+                ]
+              ]
+            },
+            {
+              "name": "free_throw_outer_line",
+              "axis": "x",
+              "value_ft": 19,
+              "pixels": [
+                [
+                  133,
+                  508
+                ],
+                [
+                  104,
+                  556
+                ],
+                [
+                  57,
+                  622
+                ],
+                [
+                  15,
+                  678
+                ]
+              ]
+            },
+            {
+              "name": "far_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 17,
+              "pixels": [
+                [
+                  10,
+                  499
+                ],
+                [
+                  55,
+                  502
+                ],
+                [
+                  110,
+                  506
+                ]
+              ]
+            },
+            {
+              "name": "near_sideline",
+              "axis": "y",
+              "value_ft": 50,
+              "pixels": [
+                [
+                  430,
+                  1057
+                ],
+                [
+                  580,
+                  1074
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "frame_index": 0,
+          "image": "frames/frame_00000_original.jpg",
+          "sha256": "809026cde00f95e3a766c36875d6e5bf22d1fb87e59332a25f4231684df1c47f",
+          "crop_xywh": null,
+          "lines": [
+            {
+              "name": "far_sideline",
+              "axis": "y",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  40,
+                  364
+                ],
+                [
+                  150,
+                  371
+                ],
+                [
+                  330,
+                  382
+                ],
+                [
+                  580,
+                  398
+                ]
+              ]
+            },
+            {
+              "name": "far_28ft_hash_mark",
+              "axis": "x",
+              "value_ft": 28,
+              "pixels": [
+                [
+                  224,
+                  382
+                ],
+                [
+                  216,
+                  395
+                ],
+                [
+                  213,
+                  405
+                ]
+              ]
+            }
+          ],
+          "arc_check": {
+            "center_ft": [
+              5.25,
+              25.0
+            ],
+            "radius_ft": 23.75,
+            "pixels": [
+              [
+                14,
+                473
+              ],
+              [
+                114,
+                620
+              ],
+              [
+                15,
+                754
+              ]
+            ],
+            "warning": "Project court template radius and basket center; approximate visible curved-line samples."
+          }
+        }
+      ]
+    },
+    {
+      "start_frame": 274,
+      "checkpoints": [
+        {
+          "frame_index": 313,
+          "image": "cut_pairs/pair_00314.jpg",
+          "sha256": "be7e09d223c6dff40e8e6b585f7952e79d0442a2bb8dde16ea0aa6d8843ef270",
+          "crop_xywh": [
+            0,
+            38,
+            608,
+            1080
+          ],
+          "lines": [
+            {
+              "name": "baseline",
+              "axis": "x",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  21,
+                  770
+                ],
+                [
+                  130,
+                  680
+                ],
+                [
+                  274,
+                  562
+                ],
+                [
+                  391,
+                  465
+                ]
+              ]
+            },
+            {
+              "name": "far_sideline",
+              "axis": "y",
+              "value_ft": 0,
+              "pixels": [
+                [
+                  410,
+                  457
+                ],
+                [
+                  520,
+                  466
+                ],
+                [
+                  590,
+                  472
+                ]
+              ]
+            },
+            {
+              "name": "far_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 17,
+              "pixels": [
+                [
+                  230,
+                  624
+                ],
+                [
+                  290,
+                  629
+                ],
+                [
+                  580,
+                  655
+                ]
+              ]
+            },
+            {
+              "name": "near_lane_outer_edge",
+              "axis": "y",
+              "value_ft": 33,
+              "pixels": [
+                [
+                  30,
+                  820
+                ],
+                [
+                  230,
+                  839
+                ],
+                [
+                  420,
+                  857
+                ],
+                [
+                  570,
+                  871
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

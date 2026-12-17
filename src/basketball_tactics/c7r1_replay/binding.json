@@ -1,0 +1,11 @@
+{
+  "clip_id": "video-segment-y-rbAhT_o--jQ-8000-14000",
+  "source_hashes": {
+    "video_sha256": "875059e7564cb10a8b9aa834ec6dca0f8420e7b72f74150cc79d21732dc1a927",
+    "viewer_clip_sha256": "d08ac74158a304ee7c465669b76f5edb2c1203b1ad29b577fb163c2c6e3d1cd7",
+    "quality_report_sha256": "941d69ac7f03c6596ca92250c4fe6f7083f5763545bd1b587c1491da26138062",
+    "tracking_sha256": "63991fccd5efb825da06bdc7c67efa792d6c037b337e327c1c5e39cecc8668dc",
+    "original_video_sha256": "029813695a66ecd0da033231e8cad9c0f24e6aedb5b1d433711f348d865b0c21"
+  },
+  "paths_sha256": "cd4ea12ce064224885bac1a047610c82cc90b770b193a37d68f70b1de8964cba"
+}

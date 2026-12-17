@@ -70,3 +70,23 @@ desktop.ini
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# Release exclusions
+*.safetensors
+*.ckpt
+*.pth.tar
+*.mkv
+*.webm
+node_modules/
+/demo/
+/deployment-local/
+
+*.rar
+*.crt
+*.p12
+*.m4v
+*.mpeg
+*.mpg
+*.flv
+*.bin
+/deployment-local/

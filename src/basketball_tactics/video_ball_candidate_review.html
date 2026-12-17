@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COURTSIDE | R8A 球位比較</title>
+<style>
+:root{color-scheme:dark;--bg:#151619;--panel:#202327;--gold:#e9bf72;--muted:#aeb7bf;--line:#41454b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Microsoft JhengHei",sans-serif;background:var(--bg);color:#f4f4f3}
+header{padding:22px 32px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:22px}header strong{color:var(--gold);letter-spacing:.14em}h1{font-size:22px;margin:0}main{max-width:1450px;margin:auto;padding:24px 32px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}.stat,.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}.stat b{font-size:28px;color:var(--gold);display:block}.stat small,.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card h2{font-size:20px;margin:0 0 6px}.status{min-height:24px;color:var(--gold);font-weight:600;font-size:16px;line-height:1.5}
+canvas{display:block;width:100%;height:auto;background:#25272a;border-radius:6px;margin:12px 0}.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:20px 0}input[type=range]{flex:1;min-width:160px;accent-color:var(--gold)}button,label.choose{cursor:pointer;font:inherit;background:#342d21;border:1px solid #886e41;color:var(--gold);padding:9px 13px;border-radius:6px}button:hover,label.choose:hover{background:#4a3e29}
+.bottom{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}video{display:none}.image-wrap{position:relative;background:#101114;min-height:220px;aspect-ratio:16/9;display:grid;place-items:center}.image-wrap video,.image-wrap canvas{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;margin:0;background:transparent}.image-wrap div{color:var(--muted);padding:20px;text-align:center}input[type=file]{width:100%;margin:12px 0}.path{overflow-wrap:anywhere;font-size:12px;line-height:1.5}.meta{font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}footer{margin-top:18px;color:var(--muted);font-size:13px} @media(max-width:800px){main{padding:16px}.grid,.bottom{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><strong>COURTSIDE</strong><h1>籃球追蹤 · R5 / R8A 離線比較</h1></header>
+<main>
+<div class="summary" id="summary"></div>
+<div class="grid">
+<section class="card"><h2>原版 R5</h2><div class="status" id="r5-status"></div><canvas width="940" height="500" id="r5"></canvas></section>
+<section class="card"><h2>候選 R8A</h2><div class="status" id="r8-status"></div><canvas width="940" height="500" id="r8"></canvas></section>
+</div>
+<div class="controls"><button id="prev">上一幀</button><button id="play">播放</button><button id="next">下一幀</button><input id="frame" type="range" min="0" value="0" step="1"><strong id="time"></strong><button id="jump">下一個 R8A 新候選</button></div>
+<div class="bottom">
+<section class="card"><h2>原影片與球位置</h2><p class="muted">選擇本機的原始裁切片段（6 秒）；檔案不會上傳。</p><div class="path">__VIDEO_PATH__</div><input id="file" type="file" accept="video/*"><div class="image-wrap"><div id="placeholder">載入影片後，即可核對原始球位置與 RTS 軌跡。</div><video id="video" muted preload="metadata" playsinline></video><canvas id="img"></canvas></div><p class="muted">白圈：原始偵測　金圈：RTS 球位　綠框：候選球員</p></section>
+<section class="card"><h2>該幀修復紀錄</h2><div id="audit" class="meta"></div><h2 style="margin-top:24px">復核要點</h2><p class="muted">請檢查新增球位是否與畫面中實際球的位置及球員接近情況相符。球在空中時，平面投影不等於地面真值。未能通過時保留原版。</p></section>
+</div><footer>R8A 工程候選比較；不等於定位準確率，也不會改動 COURTSIDE 正式頁面或呼叫 Gemini。</footer>
+</main>
+<script type="application/json" id="payload">__CANDIDATE_JSON__</script>
+<script>
+"use strict";
+const d=JSON.parse(document.getElementById('payload').textContent),F=d.frames,A=d.audit,$=id=>document.getElementById(id),V=$('video'), slider=$('frame');
+slider.max=F.length-1;
+const supported=new Set(['ball_plane_projection','ball_linear_interpolation','rts_plane_candidate','player_nearby_candidate']);
+const added=new Set(['rts_plane_candidate','player_nearby_candidate']);
+const names={ball_plane_projection:'平面投影',ball_linear_interpolation:'球路插值',ball_backward_hold:'前段端點保留',ball_forward_hold:'後段端點保留',ball_blocked_gap_hold:'缺口端點保留',hypothetical_ball:'中央示意',rts_plane_candidate:'RTS 平面候選',player_nearby_candidate:'鄰近球員候選',r8_nearest_support_hold:'鄰近支援端點保留',r8_center_placeholder:'中央示意'};
+for(const [label,val] of [['總幀數',d.summary.frames],['R5 投影／插值',d.summary.r5_supported_frames],['R8A 新候選',d.summary.r8_candidate_frames],['原越界觀測中的新候選',d.summary.r8_recovered_outside_court_candidates]]){const el=document.createElement('div');el.className='stat';const b=document.createElement('b');b.textContent=val;const l=document.createElement('small');l.textContent=label;el.append(b,l);$('summary').append(el)}
+function court(c,f,b,key,index){
+ const g=c.getContext('2d'),w=c.width,h=c.height,sx=w/94,sy=h/50; const x=v=>v*sx,y=v=>v*sy;
+ g.clearRect(0,0,w,h);g.fillStyle='#caa77a';g.fillRect(0,0,w,h);
+ for(let k=0;k<24;k++){g.fillStyle=k%2?'#b5906033':'#f2d8a92b';g.fillRect(w*k/24,0,w/24,h)}
+ g.strokeStyle='#795e40';g.lineWidth=2;g.strokeRect(1,1,w-2,h-2);g.beginPath();g.moveTo(x(47),0);g.lineTo(x(47),h);g.stroke();
+ function arc(cx,cy,r,a=0,z=2*Math.PI){g.beginPath();g.ellipse(x(cx),y(cy),x(r),y(r),0,a,z);g.stroke()}
+ arc(47,25,6);arc(47,25,2);
+ for(const side of [0,1]){const map=q=>side?94-q:q;g.fillStyle='#bca080';g.fillRect(x(side?75:0),y(17),x(19),y(16));g.strokeRect(x(side?75:0),y(17),x(19),y(16));arc(map(19),25,6);arc(map(5.25),25,.75);arc(map(5.25),25,23.75,side?Math.PI*.62:-Math.PI*.38,side?Math.PI*1.38:Math.PI*.38);for(const yy of [3,47]){g.beginPath();g.moveTo(x(map(0)),y(yy));g.lineTo(x(map(14)),y(yy));g.stroke()}}
+ // Trail shows only connected supported ball segments.
+ g.lineWidth=3;for(let k=Math.max(1,index-60);k<=index;k++){const p=F[k-1][key],q=F[k][key];if(q.break_before||!supported.has(p.position_source)||!supported.has(q.position_source)||F[k].shot_id!==F[k-1].shot_id)continue;g.strokeStyle=added.has(q.position_source)?'#1e9a70':'#9c501e';g.beginPath();g.moveTo(x(p.x),y(p.y));g.lineTo(x(q.x),y(q.y));g.stroke()}
+ for(const p of f.players){g.globalAlpha=p.position_source==='observed'?1:.62;g.fillStyle=p.team_id==='A'?'#2d85dd':'#d87e42';g.beginPath();g.arc(x(p.x),y(p.y),12,0,Math.PI*2);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();g.globalAlpha=1;g.fillStyle='#fff';g.font='bold 10px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(p.player_id,x(p.x),y(p.y))}
+ g.beginPath();g.arc(x(b.x),y(b.y),b.position_source==='player_nearby_candidate'?17:8,0,Math.PI*2);g.lineWidth=3;g.strokeStyle=added.has(b.position_source)?'#116949':'#ffe9bb';g.fillStyle='#ed9e29';if(supported.has(b.position_source)&&b.position_source!=='player_nearby_candidate')g.fill();g.stroke();
+}
+const describe=b=>(names[b.position_source]||b.position_source)+(b.nearby_slot_id?' · '+b.nearby_slot_id:'')+' · ('+b.x.toFixed(1)+', '+b.y.toFixed(1)+') ft';
+let url=null,playing=false,timer=null;
+function overlay(){const c=$('img'),g=c.getContext('2d'),f=A[+slider.value];c.width=d.image_width;c.height=d.image_height;g.clearRect(0,0,c.width,c.height);if(!url||V.readyState<2)return;
+ const p=f.proposed;if(p&&p.box_xyxy_conf){const [x1,y1,x2,y2]=p.box_xyxy_conf;g.strokeStyle='#58ed9d';g.lineWidth=3;g.strokeRect(x1,y1,x2-x1,y2-y1)}
+ for(const [xy,color,r] of [[f.raw_image_xy_px,'#ffffff',9],[f.image_xy_px,'#ffbf46',13]])if(xy){g.strokeStyle=color;g.lineWidth=3;g.beginPath();g.arc(xy[0],xy[1],r,0,2*Math.PI);g.stroke()}
+}
+function render(){const i=+slider.value,f=F[i],a=A[i];court($('r5'),f,f.r5_ball,'r5_ball',i);court($('r8'),f,f.ball,'ball',i);
+ $('time').textContent=(f.t_ms/1000).toFixed(3)+' s · '+(i+1)+' / '+F.length;
+ $('r5-status').textContent=describe(f.r5_ball);$('r8-status').textContent=describe(f.ball);
+ $('audit').textContent=JSON.stringify({decision:a.decision,r5_rejection:a.r5_rejection_reason,plane_rejection:a.plane_rejection,image_source:a.image_source,proposal:a.proposed},null,2);
+ if(url&&V.readyState>=1){V.currentTime=Math.min(Math.max(0,V.duration-.001),f.t_ms/1000);overlay()}
+}
+function set(i){slider.value=Math.max(0,Math.min(F.length-1,i));render()}
+slider.oninput=()=>{pause();render()};$('prev').onclick=()=>{pause();set(+slider.value-1)};$('next').onclick=()=>{pause();set(+slider.value+1)};
+$('jump').onclick=()=>{pause();const start=+slider.value;for(let j=1;j<=F.length;j++){const i=(start+j)%F.length;if(added.has(F[i].ball.position_source)){set(i);return}}alert('本次沒有通過門檻的新候選。')};
+function pause(){playing=false;clearTimeout(timer);$('play').textContent='播放'}
+function tick(){if(!playing)return;const i=+slider.value;if(i>=F.length-1){pause();return}const dt=F[i+1].t_ms-F[i].t_ms;timer=setTimeout(()=>{set(i+1);tick()},dt)}
+$('play').onclick=()=>{if(playing)pause();else{if(+slider.value>=F.length-1)set(0);playing=true;$('play').textContent='暫停';tick()}};
+$('file').onchange=()=>{pause();const file=$('file').files[0];if(!file)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);V.src=url;V.style.display='block';$('placeholder').hidden=true};
+V.onloadedmetadata=()=>{if(Math.abs(V.duration-F.at(-1).t_ms/1000)>0.7)alert('請確認選擇的是已裁切片段，不是完整精華影片。');render()};V.onseeked=overlay;
+render();
+</script>
+</body></html>

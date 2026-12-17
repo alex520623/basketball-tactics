@@ -12,7 +12,7 @@ function mockReview() {
   // Explicitly a test response, never a production model output.
   const item = { text: '測試回應', evidence_ids: [evidence.actions[0].evidence_id] };
   return { kind: 'llm_evidence_review', schema_version: '1.0.0', clip_id: evidence.clip_id,
-    provider: 'openai', model: 'test-model', validation: { schema_and_references: 'passed', semantic_accuracy_verified: false },
+    provider: 'gemini', model: 'test-model', validation: { schema_and_references: 'passed', semantic_accuracy_verified: false },
     review: { clip_id: evidence.clip_id, summary: '測試回應', observations: [item], interpretations: [],
       conditional_suggestions: [{ ...item, condition: '僅測試' }], limitations: ['未連線真實模型'] } };
 }

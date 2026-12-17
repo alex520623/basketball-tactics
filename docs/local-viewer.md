@@ -21,7 +21,7 @@ Frontend 組員可以沿用此介面或另選技術，Backend 資料介面保持
 `/data/clips/*.json`，以及選用的 `/data/analysis/*.json`、`/data/reviews/*.json`、
 `/data/tactics/*.json`、`/data/tactical-packets/*.json`、`/data/tactical-reviews/*.json`、`/data/named-plays/*.json`。
 另有明確的 `/api/llm/status`、`/api/llm/input/{clip_id}` 與手動 POST 的
-`/api/llm/analyze`；最後一項才會呼叫已設定的 OpenAI API。
+`/api/llm/analyze`；最後一項才會呼叫已設定的 Gemini API。
 不提供原始比賽檔、資料夾列表、`.env` 或 Git 內容。
 啟動前檢查每個資產不超過 10 MiB，片段路徑不得離開指定資料夾。
 目前透過開發電腦上的 HTTP 服務執行，未提供線上展示、帳號或寫入功能。
@@ -84,7 +84,7 @@ Frontend 組員可以沿用此介面或另選技術，Backend 資料介面保持
 建立集合與查看報告不需要 API Key，也不呼叫模型 API；片段與 S2 檔案逐位元組複製，
 網頁核對報告記錄的 SHA-256 與實際載入的追蹤片段、S2 證據。
 來源變更後須重新判讀並保存相符報告，不能只改 hash 沿用舊結論。
-OpenAI 即時分析另外收在預設摺疊的選用區域，按下分析才會呼叫外部模型。
+Gemini 即時分析另外收在預設摺疊的選用區域，按下分析才會呼叫外部模型。
 
 ## 使用本機完整比賽
 

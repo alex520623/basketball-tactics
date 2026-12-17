@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "basketball-tactics"
-version = "0.0.0"
-description = "MM course project: SportVU tracking data preparation"
+version = "1.0.0rc1"
+description = "COURTSIDE basketball tracking and tactical replay"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = ["ijson==3.6.0"]

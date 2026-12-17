@@ -36,7 +36,7 @@ S1 已透過 JSON 完成串接，執行回放不需要戰術模型或 LLM API。
 | Frontend | HTML、JavaScript、Canvas，無建置依賴 | 三區工作區、片段庫、回放及真實 S2 結果連動 |
 | 資料交換 | UTF-8 JSON，含版本、單位、時間、隊伍、球與軌跡 | 已實作 0.2.0 |
 | 傳輸與展示 | Python HTTP 服務提供介面與匯出的 JSON | 監聽 127.0.0.1，在啟動服務的電腦瀏覽 |
-| 分析／LLM | S2 幾何規則與時序模式；S3 證據與來源引用 | 已有規則候選、儲存報告與選用手動 OpenAI API；準確率未驗證 |
+| 分析／LLM | S2 幾何規則與時序模式；S3 證據與來源引用 | 已有規則候選、儲存報告與選用手動 Gemini API；準確率未驗證 |
 
 目前使用 Canvas 繪製 2D 球場，參考
 [Canvas API](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API)。

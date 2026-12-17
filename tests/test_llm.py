@@ -1,6 +1,6 @@
 """LLM contract/security integration with real S2 inputs and explicit fake transports.
 
-No test contacts OpenAI or needs a real API key. Mock text is never saved as a
+No test contacts Gemini or needs a real API key. Mock text is never saved as a
 production model review.
 """
 
@@ -14,7 +14,7 @@ from urllib import error
 
 import pytest
 
-from basketball_tactics.llm import OpenAIConfig, ReviewError, ReviewService, openai_request, validate_review
+from basketball_tactics.llm import GeminiConfig, ReviewError, ReviewService, gemini_request, validate_review
 from basketball_tactics.preview import create_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,29 +43,29 @@ def valid_review(packet):
 @pytest.fixture
 def service(evidence_root):
     manifest = json.loads((evidence_root / "manifest.json").read_text(encoding="utf-8"))
-    instance = ReviewService(evidence_root, manifest, config_loader=lambda: OpenAIConfig(TEST_SECRET))
+    instance = ReviewService(evidence_root, manifest, config_loader=lambda: GeminiConfig(TEST_SECRET))
     calls = []
     def transport(payload, config):
         calls.append(payload)
-        packet = json.loads(payload["input"][1]["content"])
-        return {"id": "test-response", "status": "completed", "usage": {"input_tokens": 100, "output_tokens": 100},
-                "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(valid_review(packet))}]}]}
+        packet = json.loads(payload["contents"][0]["parts"][0]["text"])
+        return {"responseId": "test-response", "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 100},
+                "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(valid_review(packet))}]}}]}
     instance.transport = transport
     instance.test_calls = calls
     return instance
 
 
 def test_local_config_does_not_expose_secret_and_can_reload(monkeypatch, tmp_path):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
     path = tmp_path / ".env"
-    path.write_text(f'OPENAI_API_KEY="{TEST_SECRET}"\nOPENAI_MODEL=gpt-6.2-sol\nOTHER=ignored\n', encoding="utf-8")
-    config = OpenAIConfig.load(path)
+    path.write_text(f'GEMINI_API_KEY="{TEST_SECRET}"\nGEMINI_MODEL=gemini-4-hydrogen\nOTHER=ignored\n', encoding="utf-8")
+    config = GeminiConfig.load(path)
     assert config.api_key == TEST_SECRET and TEST_SECRET not in repr(config)
-    monkeypatch.setenv("OPENAI_MODEL", "test-model")
-    assert OpenAIConfig.load(path).model == "test-model"
-    path.write_text("OPENAI_API_KEY=\n", encoding="utf-8")
-    assert OpenAIConfig.load(path).api_key == ""
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test-model")
+    assert GeminiConfig.load(path).model == "gemini-test-model"
+    path.write_text("GEMINI_API_KEY=\n", encoding="utf-8")
+    assert GeminiConfig.load(path).api_key == ""
 
 
 def test_compact_input_uses_real_summaries_not_full_trajectories(service):
@@ -82,7 +82,7 @@ def test_compact_input_uses_real_summaries_not_full_trajectories(service):
 
 
 def test_no_key_never_calls_provider(service):
-    service.config_loader = lambda: OpenAIConfig()
+    service.config_loader = lambda: GeminiConfig()
     assert service.status()["configured"] is False
     with pytest.raises(ReviewError) as caught:
         service.analyze(next(iter(service.entries)))
@@ -96,8 +96,9 @@ def test_response_contract_and_cache_prevent_duplicate_paid_calls(service):
     assert first["cached"] is False and second["cached"] is True
     assert len(service.test_calls) == 1
     payload = service.test_calls[0]
-    assert payload["store"] is False and payload["text"]["format"]["strict"] is True
-    assert payload["max_output_tokens"] == 6000
+    assert payload["generationConfig"]["responseMimeType"] == "application/json" and "responseJsonSchema" in payload["generationConfig"]
+    assert payload["generationConfig"]["maxOutputTokens"] == 16384
+    assert payload["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW", "includeThoughts": False}
     assert first["validation"]["semantic_accuracy_verified"] is False
     assert TEST_SECRET not in json.dumps(first) and TEST_SECRET not in json.dumps(service.status())
 
@@ -116,9 +117,9 @@ def test_unverifiable_reviews_are_rejected(service, fault):
 
 
 @pytest.mark.parametrize("response", [
-    {"status": "incomplete", "output": []},
-    {"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "test refusal"}]}]},
-    {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "not-json"}]}]},
+    {"candidates": [{"finishReason": "MAX_TOKENS"}]},
+    {"promptFeedback": {"blockReason": "SAFETY"}},
+    {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "not-json"}]}}]},
 ])
 def test_incomplete_refused_and_malformed_responses_are_not_cached(service, response):
     service.transport = lambda payload, config: response
@@ -140,12 +141,12 @@ def test_concurrent_requests_do_not_start_a_second_provider_call(service):
 def test_upstream_errors_do_not_leak_request_or_key(monkeypatch):
     class BrokenOpener:
         def open(self, req, timeout):
-            assert req.full_url == "https://api.openai.com/v1/responses"
-            assert req.get_header("Authorization") == f"Bearer {TEST_SECRET}"
+            assert req.full_url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+            assert req.get_header("X-goog-api-key") == TEST_SECRET
             raise error.HTTPError(req.full_url, 401, TEST_SECRET, {}, None)
     monkeypatch.setattr("basketball_tactics.llm.request.build_opener", lambda *args: BrokenOpener())
     with pytest.raises(ReviewError) as caught:
-        openai_request({}, OpenAIConfig(TEST_SECRET))
+        gemini_request({}, GeminiConfig(TEST_SECRET))
     assert TEST_SECRET not in str(caught.value)
 
 
@@ -180,8 +181,10 @@ def test_http_status_input_and_review_only_use_server_evidence(api_server, servi
     status, packet = api_request(api_server, "/api/llm/input/" + cid)
     assert status == 200 and packet["packet"]["clip_id"] == cid
     assert not service.test_calls
-    assert api_request(api_server, "/api/llm/analyze", {"clip_id": cid})[0] == 200
-    assert api_request(api_server, "/api/llm/analyze", {"clip_id": cid})[1]["cached"] is True
+    assert api_request(api_server, "/api/llm/analyze", {"clip_id": cid, "consent": False})[0] == 400
+    assert not service.test_calls
+    assert api_request(api_server, "/api/llm/analyze", {"clip_id": cid, "consent": True})[0] == 200
+    assert api_request(api_server, "/api/llm/analyze", {"clip_id": cid, "consent": True})[1]["cached"] is True
     assert len(service.test_calls) == 1
 
 
@@ -200,7 +203,7 @@ def test_unsafe_http_requests_never_call_provider(api_server, service, body, hea
 
 
 def test_missing_key_http_failure_is_explicit_and_does_not_fake_a_review(api_server, service):
-    service.config_loader = lambda: OpenAIConfig()
-    status, response = api_request(api_server, "/api/llm/analyze", {"clip_id": next(iter(service.entries))})
+    service.config_loader = lambda: GeminiConfig()
+    status, response = api_request(api_server, "/api/llm/analyze", {"clip_id": next(iter(service.entries)), "consent": True})
     assert status == 503 and response["error"]["code"] == "not_configured"
     assert "review" not in response and not service.test_calls
