@@ -4,7 +4,7 @@ const finite = value => typeof value === "number" && Number.isFinite(value);
 export const NAMED_PATTERN_NAMES = {horns:"Horns",floppy:"Floppy",elevator:"Elevator",flex:"Flex",chicago:"Chicago",spain_pnr:"Spain Pick-and-Roll",princeton:"Princeton",triangle:"Triangle",motion:"Motion"};
 
 export function validateManifest(manifest) {
-  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || !manifest.clips.length) {
+  if (manifest?.schema_version !== SCHEMA_VERSION || !Array.isArray(manifest.clips) || (!manifest.clips.length && manifest.source_mode !== "video")) {
     throw new Error("無可用片段，或資料版本不是 0.2.0。");
   }
   const ids = new Set();
@@ -30,13 +30,52 @@ export function validateManifest(manifest) {
     }
     for (const [field, folder, prerequisite] of [["tactical_packet_path", "tactical-packets", entry.tactics_path],
       ["tactical_review_path", "tactical-reviews", entry.tactical_packet_path],
-      ["named_packet_path", "named-packets", entry.named_play_path], ["named_review_path", "named-reviews", entry.named_packet_path]]) {
+      ["named_packet_path", "named-packets", entry.named_play_path], ["named_review_path", "named-reviews", entry.named_packet_path],
+      ["outcome_path", "outcomes", entry.named_play_path]]) {
       if (entry[field] !== undefined && (!prerequisite || entry[field] !== `${folder}/${entry.clip_id}.json`)) {
         throw new Error("戰術解讀路徑不合法或缺少來源資料。");
       }
     }
   }
   return manifest;
+}
+
+// Possession outcomes (basketball_tactics.outcomes): one entry per tactic candidate.
+const OUTCOME_RESULTS = ["made", "missed", "turnover", "foul", "violation"];
+export function validateOutcomes(document, clip, namedPlays) {
+  const ids = new Set(namedPlays.candidates.map(c => c.candidate_id));
+  const ok = document?.kind === "possession_outcomes" && document.schema_version === "1.0.0" && document.clip_id === clip.clip_id &&
+    Array.isArray(document.candidates) && document.candidates.every(c => ids.has(c.candidate_id) && (c.outcome === null ||
+      OUTCOME_RESULTS.includes(c.outcome?.result) && typeof c.outcome.summary === "string" && Array.isArray(c.outcome.players) &&
+      (c.outcome.clip_s === null || finite(c.outcome.clip_s) && c.outcome.clip_s >= 0 && c.outcome.clip_s * 1000 <= clip.timeline.duration_ms + 1000)));
+  if (!ok) throw new Error("回合結果資料與片段不符。");
+  return document;
+}
+
+const PLAIN_ROLES = {"高位": "高位球員", "底角": "底角球員", "掩護配置": "掩護球員", "門柱": "門柱球員", "拉開空間": "拉開空間的球員"};
+// 「底角 B」→「底角球員」: the letter only tells two same-position players apart.
+export function plainRole(role) {
+  const base = role.replace(/ [A-C]$/u, "");
+  return PLAIN_ROLES[base] ?? base;
+}
+
+// Text of the result card for one candidate; null when the clip has no outcome file.
+export function outcomeCard(outcomes, candidateId) {
+  const entry = outcomes?.candidates.find(c => c.candidate_id === candidateId);
+  if (!entry) return null;
+  const o = entry.outcome;
+  if (!o) return {time: "", summary: "片段結束時這次進攻還沒結束，看不到結果", detail: "", seekMs: null};
+  const roles = o.players.filter(p => p.role).map(p => `${p.name} 是${plainRole(p.role)}`).join("、");
+  const gap = o.after_last_step_s === null ? "" : `戰術最後一步後約 ${o.after_last_step_s.toFixed(1)} 秒`;
+  return {time: o.clip_s === null ? "片段外" : `約 ${o.clip_s.toFixed(1)}s`, summary: o.summary,
+    detail: [gap, roles].filter(Boolean).join(" · "), seekMs: o.clip_s === null ? null : Math.round(o.clip_s * 1000)};
+}
+
+// One sentence for the library note when the manifest is a demo selection
+// (tools/demo/build_demo_library.mjs); empty for a full data folder.
+export function demoSelectionNote(selection) {
+  if (!Number.isInteger(selection?.kept_clips) || !Number.isInteger(selection?.source_clips)) return "";
+  return `展示片段庫只收錄這 ${selection.kept_clips} 段。`;
 }
 
 export function filterClipEntries(entries, query) {
