@@ -19,12 +19,42 @@ ROLE_NAMES = {
     "spacer_a": "拉開空間", "spacer_b": "拉開空間", "spacer_c": "拉開空間",
 }
 CHICAGO_STEPS = ("低位接應", "下掩護繞出", "手遞手")
+# Who a step without a measurement is about, as the viewer's step card says it
+# (frontend/workbench.mjs unmeasuredStepDescriptions; a test keeps the two equal).
+STEP_WHO = {
+    "低位無球接應配置": "{receiver} 在低位站位。",
+    "雙高位與雙底角成形": "{post_a} 與 {post_b} 站在高位，{corner_a} 與 {corner_b} 分站底角。",
+    "高位接應線索": "{post} 在高位接應。",
+    "接應後": "{post} 在高位接應後繼續配合。",
+    "發起者離開交會點": "{initiator} 離開高位交會點。",
+    "籃下接應與兩側單雙掩護配置": "{receiver} 從籃下準備繞出。",
+    "外側接應線索": "{receiver} 移向外側接應。",
+    "接應者位於雙人門籃框側": "{receiver} 在 {gate_a} 與 {gate_b} 的靠籃一側。",
+    "接應者穿過雙人門": "{receiver} 從 {gate_a} 與 {gate_b} 之間穿過。",
+    "底線橫切起始": "{receiver} 在底線附近準備橫切。",
+    "原掩護者向外接應": "{low_screener} 移向外側接應。",
+    "強側三角與弱側雙人成形": "{initiator}、{corner} 與 {low_post} 在一側形成三角站位。",
+    "底角傳入低位線索": "{low_post} 在低位接應 {corner}。",
+    "外圍傳切起始配置": "{initiator} 與 {receiver} 在外圍站位，{filler} 準備補位。",
+    "第一傳與傳球者切入": "{receiver} 接應，{initiator} 開始切入。",
+    "隊友補位接第二傳": "{filler} 補到 {initiator} 先前的位置接應。",
+    "第二名傳球者切入": "{receiver} 接著向籃框切入。",
+    "外圍發起與高位配置": "{high_post} 在高位站位，{receiver} 留在外圍。",
+    "外圍隊友向籃框背切": "{receiver} 從外圍向籃框背切。",
+    "近籃接應線索": "{receiver} 到籃框附近接應。",
+    "持球掩護接近線索": "{initiator} 與 {roller} 開始靠近。",
+    "原掩護者順下": "{roller} 向籃框順下。",
+}
 BALL_PROXIMITY_FT = 3
 TIME_TOLERANCE = 0.05
 
 
-def candidate_facts(packet):
-    """Coordinates stay here. The only reported ball relation is nearest within 3 ft."""
+def candidate_facts(packet, outcome=False):
+    """Coordinates stay here. The only reported ball relation is nearest within 3 ft.
+
+    outcome: False when the clip has no outcome file; otherwise the candidate's entry from
+    basketball_tactics.outcomes (its "outcome" may be None).
+    """
     surnames = Counter(p.get("last_name") for p in packet["players"])
     names = {
         p["player_id"]: p["last_name"] if p.get("last_name") and surnames[p["last_name"]] == 1 else
@@ -79,7 +109,7 @@ def candidate_facts(packet):
             index = primary["frame"] - 1
             step.update(evidence_id=f"f{index:05d}", **at(index),
                         inferred_ball_handler=primary["inferred_ball_handler"])
-    return {
+    facts = {
         "candidate": {"name": packet["name"], "status": "待確認", "definition": packet["definition"]["definition"]},
         "roles": [{"role": f"P{i}", "player": names[r["player_id"]], "description": ROLE_NAMES.get(key, "隊友")}
                   for i, (key, r) in enumerate(packet["roles"].items(), 1)],
@@ -88,10 +118,47 @@ def candidate_facts(packet):
         "limitations": ["規則選取的局部片段。步驟和角色屬於候選線索。",
                         "追蹤位置無法確認是否實際掩護接觸、手遞手傳球、攻守責任或出手結果。"],
     }
+    if outcome is not False:
+        # The outcome prompt also names who each unmeasured step is about; without it the model
+        # took the nearest player to the ball for the step's actor (e89: Cunningham for Douglas).
+        add_step_who(packet, steps, names)
+        facts["possession_outcome"] = outcome_fact(packet, outcome)
+        facts["limitations"][1] = "追蹤位置無法確認是否實際掩護接觸、手遞手傳球或攻守責任。回合結果只來自逐球紀錄。"
+    return facts
+
+
+def add_step_who(packet, steps, names):
+    roles = {key: role["player_id"] for key, role in packet["roles"].items()}
+    entry = next((m for m in packet["measurements"].values() if m["key"] == "entry_separation"), None)
+    if entry:
+        roles["post"] = entry["other_player_id"]
+    for step, stage in zip(steps, packet["stages"]):
+        template = STEP_WHO.get(stage["label"])
+        keys = re.findall(r"\{(\w+)\}", template or "")
+        if step["measurements"] or not template or not all(roles.get(k) in names for k in keys):
+            continue
+        step["who"] = re.sub(r"\{(\w+)\}", lambda m: names[roles[m[1]]], template)
+
+
+def outcome_fact(packet, entry):
+    """The play-by-play result as S3 sees it: names, actions and candidate roles, no ids."""
+    o = entry["outcome"] if entry else None
+    if o is None:
+        return {"evidence_id": "o1", "source": "NBA 逐球紀錄", "result": None, "note": "片段結束前沒有這次進攻的結果紀錄。"}
+    roles = {key: f"P{i}（{ROLE_NAMES.get(key, '隊友')}）" for i, key in enumerate(packet["roles"], 1)}
+    return {
+        "evidence_id": "o1", "source": "NBA 逐球紀錄，時間精度約一秒", "summary": o["summary"], "result": o["label"], "shot": o["shot"],
+        "clip_s": o["clip_s"], "after_last_step_s": o["after_last_step_s"],
+        "people": [{"player": p["name"], "action": p["action"], "team": "進攻方" if p["team"] == "offense" else "防守方",
+                     "candidate_role": roles.get(p["role_key"])} for p in o["players"]],
+    }
 
 
 def fact_refs(facts):
-    return {entry["evidence_id"]: entry for step in facts["steps"] for entry in (step, *step["measurements"])}
+    refs = {entry["evidence_id"]: entry for step in facts["steps"] for entry in (step, *step["measurements"])}
+    if "possession_outcome" in facts:
+        refs["o1"] = facts["possession_outcome"]
+    return refs
 
 
 _TIME_UNIT = r"(?:seconds?|sec|s)(?![A-Za-z0-9])|秒"
@@ -164,10 +231,11 @@ def check_narrative(text, facts, ids=()):
     refs = fact_refs(facts)
     cited = [refs[key] for key in ids if key in refs]
     steps = facts["steps"]
-    times = {row[key] for row in refs.values() for key in ("clip_s", "from_clip_s") if key in row}
+    times = {row[key] for row in refs.values() for key in ("clip_s", "from_clip_s", "after_last_step_s") if row.get(key) is not None}
     ball_frames = [row for row in refs.values() if "inferred_ball_handler" in row]
     names = {role["player"] for role in facts["roles"]} | {s["inferred_ball_handler"] for s in steps}
     names.update(name for row in refs.values() for name in row.get("players", []))
+    names.update(person["player"] for row in refs.values() for person in row.get("people", []))
     name_patterns = [re.compile(rf"(?<![A-Za-z]){re.escape(n)}(?![A-Za-z])", re.I) for n in sorted(filter(None, names), key=len, reverse=True)]
 
     def actors(message):
@@ -190,6 +258,31 @@ def check_narrative(text, facts, ids=()):
         if frame:
             return "" if any(int(frame) == r["frame"] for r in refs.values()) else match[0]
         return ""
+
+    # Agent-noun roles (發起者、接應者…) the candidate assigns to named players.
+    role_players = {}
+    for role in facts["roles"]:
+        if role["description"].endswith("者"):
+            role_players.setdefault(role["description"], set()).add(role["player"].casefold())
+
+    def wrong_role(sentence):
+        """A sentence that gives one named player a role the candidate assigns to someone else."""
+        stated, _ = actors(sentence)
+        for noun, owners in role_players.items():
+            if noun not in sentence:
+                continue
+            for name in name_patterns:
+                for match in name.finditer(sentence):
+                    if match.group().casefold() in owners:
+                        continue
+                    before = sentence[max(0, match.start() - len(noun) - 2):match.start()]
+                    after = sentence[match.end():match.end() + len(noun) + 2]
+                    if re.search(rf"{noun}[\s（(「]*$", before) or re.search(rf"^[\s）)」（(]*{noun}", after):
+                        return True
+            if (len(stated) == 1 and not stated <= owners
+                    and re.search(rf"角色|擔任|身為|作為|扮演|定位|是[^，。；]{{0,6}}{noun}", sentence)):
+                return True
+        return False
 
     fragments = []
     for raw in _SENTENCES.findall(text):
@@ -237,5 +330,7 @@ def check_narrative(text, facts, ids=()):
             mismatch = True
             # A bare decimal (often a game clock) has no approved unit or meaning.
             sentence = _BARE_DECIMAL.sub("〔數值引用不符〕", sentence)
+        if wrong_role(sentence):
+            mismatch = True
         fragments.append({"text": sentence, "mismatch": mismatch})
     return fragments

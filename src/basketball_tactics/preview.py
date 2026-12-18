@@ -10,6 +10,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from basketball_tactics.annotations import AnnotationError, AnnotationStore
+from basketball_tactics.coach import CoachService
 from basketball_tactics.llm import ReviewError, ReviewService
 from basketball_tactics.local_llm import LocalReviewService
 from basketball_tactics.video_jobs import MAX_UPLOAD, NbacvRunner, VideoJobs
@@ -32,7 +33,8 @@ def video_byte_range(value, size):
 
 
 def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=None, review_service=None,
-                  local_review_service=None, video_jobs=None, annotation_store=None) -> ThreadingHTTPServer:
+                  local_review_service=None, video_jobs=None, annotation_store=None,
+                  coach_service=None) -> ThreadingHTTPServer:
     if data_dir is None:
         if video_jobs is None:
             raise ValueError("Video-only mode requires a video service")
@@ -61,7 +63,12 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
               "/workstation.mjs": (assets / "workstation.mjs", "text/javascript; charset=utf-8"),
               "/pass-options.mjs": (assets / "pass-options.mjs", "text/javascript; charset=utf-8"),
               "/annotations.mjs": (assets / "annotations.mjs", "text/javascript; charset=utf-8"),
-              "/prediction.mjs": (assets / "prediction.mjs", "text/javascript; charset=utf-8")}
+              "/prediction.mjs": (assets / "prediction.mjs", "text/javascript; charset=utf-8"),
+              "/learn.mjs": (assets / "learn.mjs", "text/javascript; charset=utf-8"),
+              "/catalog.mjs": (assets / "catalog.mjs", "text/javascript; charset=utf-8"),
+              "/pass-decision.mjs": (assets / "pass-decision.mjs", "text/javascript; charset=utf-8"),
+              "/tactics-board.mjs": (assets / "tactics-board.mjs", "text/javascript; charset=utf-8"),
+              "/coach.mjs": (assets / "coach.mjs", "text/javascript; charset=utf-8")}
     if manifest_path is not None:
         routes["/data/manifest.json"] = (manifest_path, "application/json; charset=utf-8")
     ids, paths = set(), set()
@@ -122,7 +129,8 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                 raise ValueError("Named-play file resolves outside data-dir")
             routes["/data/" + named_relative] = named_path, "application/json; charset=utf-8"
         for field, folder, prerequisite in (("named_packet_path", "named-packets", named_relative),
-                                             ("named_review_path", "named-reviews", entry.get("named_packet_path"))):
+                                             ("named_review_path", "named-reviews", entry.get("named_packet_path")),
+                                             ("outcome_path", "outcomes", named_relative)):
             relative_resource = entry.get(field)
             if relative_resource is None:
                 continue
@@ -137,6 +145,9 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
             raise ValueError(f"Preview file missing or exceeds the 10 MiB limit: {path.name}")
     service = review_service or ReviewService(root, manifest, env_file=env_file or assets.parent / ".env")
     local_service = local_review_service or LocalReviewService(root, manifest)
+    # Gemini settings come from the same local .env; the key stays in this process.
+    coach = coach_service or CoachService(local_service, env_file=env_file or assets.parent / ".env")
+    local_service.cloud = coach
     frame_counts = {e["clip_id"]: e["frame_count"] for e in manifest["clips"]
                     if isinstance(e.get("clip_id"), str) and type(e.get("frame_count")) is int and e.get("named_play_path")}
 
@@ -231,6 +242,35 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
             except (ValueError, UnicodeError, TimeoutError, OSError):
                 self._json(400, {"error": {"code": "invalid_request", "message": "標註格式不符，未儲存。"}})
 
+        def _coach_post(self):
+            try:
+                if not self._same_origin():
+                    raise ReviewError("origin_rejected", "僅接受本機工作區送出的問題。", 403)
+                if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    raise ReviewError("invalid_content_type", "請以 JSON 送出問題。", 415)
+                lengths = self.headers.get_all("Content-Length", [])
+                if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
+                        or self.headers.get("Transfer-Encoding") is not None or not 0 < int(lengths[0]) <= 16384):
+                    raise ReviewError("invalid_request", "問題內容長度不符。", 400)
+                self.connection.settimeout(10)
+                body = json.loads(self.rfile.read(int(lengths[0])))
+                fields = {"provider", "clip_id", "candidate_id", "mode", "frame_index", "question", "selected_player_id",
+                          "choice_player_id", "positions", "history"}
+                ident = r"[A-Za-z0-9_-]{1,160}"
+                if (not isinstance(body, dict) or set(body) != fields
+                        or not all(isinstance(body[k], str) and re.fullmatch(ident, body[k]) for k in ("clip_id", "candidate_id"))
+                        or not isinstance(body["question"], str) or not isinstance(body["mode"], str) or not isinstance(body["provider"], str)
+                        or type(body["frame_index"]) is not int
+                        or not all(body[k] is None or isinstance(body[k], str) and re.fullmatch(ident, body[k]) for k in ("selected_player_id", "choice_player_id"))):
+                    raise ValueError("Invalid coach request")
+                self._json(200, coach.ask(body))
+            except ReviewError as exc:
+                self._json(exc.status, {"error": {"code": exc.code, "message": str(exc)}})
+            except (ValueError, UnicodeError, TimeoutError, OSError):
+                self._json(400, {"error": {"code": "invalid_request", "message": "問題的請求格式不符。"}})
+            except Exception:
+                self._json(500, {"error": {"code": "internal_error", "message": "AI 服務發生錯誤；沒有顯示未驗證結果。"}})
+
         def do_POST(self):
             if not self._host_allowed():
                 self._json(403, {"error": {"code": "host_rejected", "message": "Loopback host required"}})
@@ -246,6 +286,9 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                 return
             if url.path in ("/api/annotations", "/api/predictions"):
                 self._annotation_post(url.path)
+                return
+            if url.path == "/api/coach/ask":
+                self._coach_post()
                 return
             facts_only = url.path == "/api/local-llm/facts"
             local = facts_only or url.path == "/api/local-llm/analyze"
@@ -269,7 +312,10 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                 self.connection.settimeout(10)
                 body = json.loads(self.rfile.read(length))
                 expected = {"clip_id", "candidate_id", "question", "request_id"} if local else {"clip_id"}
-                if (not isinstance(body, dict) or set(body) != expected or not isinstance(body["clip_id"], str)
+                provider = body.pop("provider", "ollama") if isinstance(body, dict) and url.path == "/api/local-llm/analyze" else "ollama"
+                # cache_only: return a stored answer or 404, never call a model (used when a clip opens).
+                cache_only = body.pop("cache_only", False) if isinstance(body, dict) and url.path == "/api/local-llm/analyze" else False
+                if (provider not in ("ollama", "gemini") or cache_only not in (True, False) or not isinstance(body, dict) or set(body) != expected or not isinstance(body["clip_id"], str)
                         or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", body["clip_id"])):
                     raise ValueError("Invalid clip ID request")
                 if local and (not isinstance(body["candidate_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", body["candidate_id"])
@@ -281,11 +327,17 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
                 return
             try:
                 if local:
-                    result = local_service.facts(**body) if facts_only else local_service.analyze(**body)
+                    result = local_service.facts(**body) if facts_only else local_service.analyze(**body, provider=provider, cache_only=cache_only)
                 else:
                     result = service.analyze(body["clip_id"])
                 self._json(200, result)
             except ReviewError as exc:
+                if exc.code == "not_cached":
+                    # No stored answer is a normal outcome of the lookup, not an error.
+                    self.send_response(204)
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
                 self._json(exc.status, {"error": {"code": exc.code, "message": str(exc)}})
             except Exception:
                 self._json(500, {"error": {"code": "internal_error", "message": "本機分析服務發生錯誤；沒有顯示未驗證結果。"}})
@@ -297,6 +349,9 @@ def create_server(data_dir: Path | str | None, port: int = 8000, *, env_file=Non
             route = urlsplit(self.path).path
             if route == "/data/manifest.json" and manifest_path is None:
                 self._json(200, manifest, head_only)
+                return
+            if route == "/api/coach/status":
+                self._json(200, coach.status(), head_only)
                 return
             if route == "/api/local-llm/status":
                 self._json(200, local_service.status(), head_only)
@@ -419,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--annotations", type=Path, default=project / "outputs" / "annotations" / "annotations-v1.json",
                         help="Local JSON file for confirmations and prediction answers (append-only)")
     parser.add_argument("--env-file", type=Path, default=Path(__file__).resolve().parents[2] / ".env",
-                        help="Local OpenAI key/model settings; never exposed by HTTP")
+                        help="Local LLM settings (GEMINI_API_KEY, GEMINI_MODEL, LLM_PROVIDER, OpenAI); never exposed by HTTP")
     args = parser.parse_args(argv)
     try:
         jobs = VideoJobs(args.video_dir, NbacvRunner(args.video_tools))

@@ -85,5 +85,5 @@ export function nearestHolderFrame(frames, index, limit = 125) {
 const feet = v => Number.isFinite(v) ? v.toFixed(1) + " ft" : "無人";
 
 export function optionFacts(o) {
-  return [`空檔 ${feet(o.open_ft)}`, `路線 ${feet(o.lane_ft)}`, `離籃 ${feet(o.basket_ft)}`];
+  return [`最近防守者 ${feet(o.open_ft)}`, `傳球線旁防守者 ${feet(o.lane_ft)}`, `離籃框 ${feet(o.basket_ft)}`];
 }

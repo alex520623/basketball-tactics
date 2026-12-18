@@ -1,5 +1,7 @@
+import {outcomeCard} from './model.mjs';
 import {buildManualRequest,formatManualPrompt,manualFactsInput,validateManualReply,manualDisplayPacket,canonicalJSON,DEFAULT_QUESTION,MAX_REPLY_BYTES} from './manual-review.mjs';
 import {namedStepFrames,shortStageName} from './workbench.mjs';
+import {createProviderStatus,createCoachThread,PROVIDER_LABELS,errorView} from './coach.mjs';
 
 export function createLocalModelConnection(readStatus=()=>fetch('/api/local-llm/status',{cache:'no-store'})) {
   const listeners=new Set();
@@ -54,7 +56,7 @@ export function bindLocalQuestionControls({input,shortcuts,send,ready,analyze}){
     if(active||button.disabled||!ready())return;
     const question=button.dataset.question??input.value;
     active=button;refresh();
-    try{await analyze(question);}
+    try{await analyze(question,button);}
     finally{active=null;refresh();}
   }
   for(const button of labels.keys())button.addEventListener('click',()=>void submit(button));
@@ -68,11 +70,19 @@ export function bindLocalQuestionControls({input,shortcuts,send,ready,analyze}){
   return {refresh,get busy(){return active!==null;}};
 }
 
-export function postLocal(path,built,send=fetch){
+export function postLocal(path,built,send=fetch,provider=null,{cacheOnly=false}={}){
   const {clip_id,candidate_id}=built.binding;
+  // provider is only sent for analysis; the default (no field) stays the local Ollama path.
   return send(`/api/local-llm/${path}`,{method:'POST',
     headers:{'Content-Type':'application/json','X-Requested-With':'basketball-tactics'},
-    body:JSON.stringify({clip_id,candidate_id,question:built.user_question,request_id:built.request_id})});
+    body:JSON.stringify({clip_id,candidate_id,question:built.user_question,request_id:built.request_id,...(provider&&provider!=='ollama'?{provider}:{}),...(cacheOnly?{cache_only:true}:{})})});
+}
+
+// A review reply is accepted only from the provider that was asked, with its fixed model.
+export function analysisMatchesProvider(data,provider,geminiModel){
+  if(data?.kind!=='local_tactical_analysis'||data.validation?.schema_and_references!=='passed')return false;
+  if(provider==='gemini')return data.provider==='gemini'&&typeof data.model==='string'&&data.model===geminiModel;
+  return data.provider==='ollama'&&data.model==='qwen3:8b'&&/^[a-f0-9]{64}$/.test(data.model_digest);
 }
 
 // Source-bound reviews with on-demand local inference via the Python backend.
@@ -90,7 +100,8 @@ assessment 限 supported_candidate／insufficient_evidence／unsupported_candida
 \n${JSON.stringify({user_question:question||'請評估此候選的配合順序、證據與可檢查的調整方向。',evidence_packet:packet})}`;
 }
 
-const verdictLabels={supports:'支持',partially_supports:'部分支持',does_not_support:'不支持'};
+// What the badge tells the audience: whether the tracked movement fits the tactic's definition.
+const verdictLabels={supports:'跑位符合',partially_supports:'跑位部分符合',does_not_support:'跑位不符合'};
 const savedVerdicts={supported_candidate:'supports',identified_pattern:'supports',insufficient_evidence:'partially_supports',
   unsupported_candidate:'does_not_support',no_clear_pattern:'does_not_support'};
 const sectionLabels={observations:'模型觀察',interpretations:'進攻跑位',defensive_response:'防守觀察',conditional_suggestions:'調整建議'};
@@ -119,8 +130,15 @@ export function pickHighlights(candidates,fallback,{seen=[],min=2,max=4}={}){
   return rows;
 }
 
+// The model often repeats its condition at the start of the suggestion; show it once.
+export function withCondition(condition,prose){
+  if(!condition)return prose;
+  const key=s=>s.replace(/[\s。；，,：:]/gu,'');
+  return key(prose).startsWith(key(condition))?prose:condition+'：'+prose;
+}
+
 export function verdictPresentation(intent,assessment){
-  if(intent===shortcutsText[1])return {text:'建議 · 推測',kind:'suggestion'};
+  if(intent===shortcutsText[1])return {text:'AI 建議 · 未驗證',kind:'suggestion'};
   return {text:verdictLabels[assessment]??'',kind:assessment??''};
 }
 
@@ -159,6 +177,7 @@ export function answerIntent(question){
   return !question||question===DEFAULT_QUESTION?shortcutsText[0]:question;
 }
 
+export const OUTCOME_PREFIX='回合結果：';
 export function createNamedLLM({state,seek}) {
   const $=id=>document.getElementById(id);
   const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -169,6 +188,7 @@ export function createNamedLLM({state,seek}) {
   const drafts=new Map();
   let records=[],active=null,pending=null,currentKey=null,historyGeneration=0;
   const model=createLocalModelConnection();
+  const providers=createProviderStatus();
   try{
     const raw=localStorage.getItem(STORAGE);
     if(raw&&raw.length<2*1024*1024){
@@ -184,21 +204,52 @@ export function createNamedLLM({state,seek}) {
   });
   quick.append(...shortcuts);$('named-input-view').prepend(quick);
   send.id='run-local-analysis';send.type='button';send.dataset.iconOnly='true';send.setAttribute('aria-label','送出問題');input.after(send);
-  const controls=bindLocalQuestionControls({input,shortcuts,send,analyze,
-    ready:()=>!!packet()&&model.status.ready&&model.status.clipIds.includes(state.clip?.clip_id)});
+  let coach=null;
+  const controls=bindLocalQuestionControls({input,shortcuts,send,
+    analyze:async(question,button)=>{
+      // Typed questions go to the coach, which keeps the recent turns of this clip as context.
+      if(button===send){const answer=await coach.ask(question,{fromComposer:true});if(answer){input.value='';drafts.delete(sourceKey());}return;}
+      await analyze(question);
+    },
+    ready:()=>!!packet()&&!coach?.busy&&(providers.provider==='ollama'?model.status.ready&&model.status.clipIds.includes(state.clip?.clip_id):providers.ready(state.clip?.clip_id))});
+  coach=createCoachThread({state,seek,providers,isBusy:()=>controls.busy||!!pending,onBusy:()=>controls.refresh()});
   const connection=$('ai-connection');
-  model.subscribe(({ready,checking,reason})=>{
-    connection.dataset.state=ready?'ready':checking&&!reason?'checking':'offline';
-    connection.title=ready?'':reason;
+  const switcher=node('div','segmented ai-provider');switcher.setAttribute('role','group');switcher.setAttribute('aria-label','AI 模型服務');
+  for(const value of ['gemini','ollama']){
+    const b=node('button','',PROVIDER_LABELS[value]);b.type='button';b.dataset.provider=value;
+    b.onclick=()=>{providers.provider=value;};switcher.append(b);
+  }
+  // One short line stays visible; the full data notice opens on demand.
+  const cloudNote=node('details','ai-cloud-note');cloudNote.id='ai-cloud-note';
+  const cloudSummary=node('summary','','雲端分析：送出問題時，整理後的戰術事實會傳到 Google'),cloudDetail=node('p','');
+  cloudNote.append(cloudSummary,cloudDetail);
+  connection.before(switcher);$('named-input-view').before(cloudNote);
+  function renderConnection(){
+    const chosen=providers.provider,local=model.status,cloud=providers.status.gemini??{};
+    for(const b of switcher.children)b.setAttribute('aria-pressed',String(b.dataset.provider===chosen));
     const dot=node('span','ai-dot');dot.setAttribute('aria-hidden','true');
-    if(ready)connection.replaceChildren(dot,'本機模型已連線');
-    else if(checking&&!reason)connection.replaceChildren(dot,'正在確認本機模型…');
-    else{
-      const again=node('button','text-button ai-recheck','重新檢查');again.type='button';
-      again.addEventListener('click',()=>void model.check());
-      connection.replaceChildren(dot,'本機模型未啟動 · ',again);
+    const again=node('button','text-button ai-recheck','重新檢查');again.type='button';
+    again.addEventListener('click',()=>{void model.check();void providers.check();});
+    if(chosen==='gemini'){
+      connection.dataset.state=cloud.ready?'ready':providers.status.checking?'checking':'offline';
+      connection.title=cloud.ready?'':cloud.reason??'';
+      const used=Number.isInteger(cloud.used_today)&&cloud.daily_limit?` · 今日本機計數 ${cloud.used_today}/${cloud.daily_limit}`:'';
+      if(cloud.ready)connection.replaceChildren(dot,`${cloud.model}${used}`);
+      else if(providers.status.checking)connection.replaceChildren(dot,'正在確認 Gemini 設定…');
+      else connection.replaceChildren(dot,'Gemini 未設定 · ',again);
+      cloudNote.hidden=false;
+      cloudDetail.textContent=providers.status.notice||'Gemini 是雲端分析，必要的戰術事實會傳送到 Google。';
+      cloudSummary.textContent='雲端分析：送出問題時，整理後的戰術事實會傳到 Google'+(cloud.ready?'':'。'+(cloud.reason??''));
+    }else{
+      connection.dataset.state=local.ready?'ready':local.checking&&!local.reason?'checking':'offline';
+      connection.title=local.ready?'':local.reason;
+      if(local.ready)connection.replaceChildren(dot,'本機模型已連線');
+      else if(local.checking&&!local.reason)connection.replaceChildren(dot,'正在確認本機模型…');
+      else connection.replaceChildren(dot,'本機模型未啟動 · ',again);
+      cloudNote.hidden=true;
     }
-  });
+  }
+  model.subscribe(renderConnection);providers.subscribe(()=>{renderConnection();controls.refresh();});
 
   const history=$('ai-history'),historyList=$('ai-history-list'),result=$('named-review-content'),evidencePanel=$('ai-evidence');
   const status=$('local-analysis-status');
@@ -208,7 +259,7 @@ export function createNamedLLM({state,seek}) {
   }
   function syncEmpty(){
     const empty=$('ai-empty');
-    empty.hidden=!!active||!!pending||!!status.textContent;
+    empty.hidden=!!active||!!pending||!!status.textContent||!!coach?.hasConversation();
     empty.textContent=packet()?'按上面的按鈕，AI 會依照這段跑位說明戰術；回答中的時間可以點，畫面會跳到那一刻':'這個片段沒有可分析的戰術資料，請從片段庫選擇有戰術辨識的片段。';
   }
   function button(text,onClick){
@@ -327,7 +378,7 @@ export function createNamedLLM({state,seek}) {
         if(!ref)continue;
         const prose=withoutRoleTags(firstSentence(removeChipTime(text(item.text),ref)));
         const condition=item.condition?firstSentence(text(item.condition)).replace(/[。；，]$/u,''):'';
-        candidates.push({prose:condition?condition+'：'+prose:prose,ref});
+        candidates.push({prose:withCondition(condition,prose),ref});
       }
     }
     const fallback=steps.map((step,index)=>{
@@ -338,11 +389,20 @@ export function createNamedLLM({state,seek}) {
       return {prose,ref:{frame:step.start,player:measure?.player_id}};
     });
     const rows=pickHighlights(candidates,fallback,{seen,min:explanation?Math.max(2,Math.min(3,steps.length)):2});
-    if(explanation)rows.sort((a,b)=>a.ref.frame-b.ref.frame);
+    rows.sort((a,b)=>a.ref.frame-b.ref.frame);
     for(const {prose,ref} of rows){
       const row=node('li','ai-highlight'),time=chip(ref);
       if(time)row.append(time);
       row.append(node('p','',prose));
+      root.append(row);
+    }
+    // The play-by-play result (written by the server, not the model) closes the answer.
+    const outcomeText=presentation.sections.interpretations.map(item=>withoutRoleTags(text(item.text)).replace(/[（(]P[1-5][)）]/gu,"")).find(t=>t.startsWith(OUTCOME_PREFIX));
+    if(outcomeText){
+      const row=node('li','ai-highlight ai-outcome'),seekMs=outcomeCard(state.outcomes,state.namedPlayId)?.seekMs;
+      const frame=Number.isFinite(seekMs)?state.clip.frames.findIndex(f=>f.t_ms>=seekMs):-1,time=frame>=0?chip({frame}):null;
+      if(time)row.append(time);
+      row.append(node('p','',outcomeText));
       root.append(row);
     }
     return rows.some(row=>row.prose.startsWith('持球：'));
@@ -397,13 +457,20 @@ export function createNamedLLM({state,seek}) {
     const verdict=verdictPresentation(answerIntent(question),evaluation?.assessment??savedVerdicts[review.assessment]);
     const badge=$('ai-verdict');
     badge.textContent=verdict.text;badge.dataset.assessment=verdict.kind;badge.hidden=!badge.textContent;
+    let tag=$('ai-provider-tag');
+    if(!tag){tag=node('span','ai-tag');tag.id='ai-provider-tag';badge.after(tag);}
+    const usedProvider=ollama?.provider??(ollama?'ollama':null);
+    tag.hidden=!usedProvider;tag.textContent=usedProvider?PROVIDER_LABELS[usedProvider]:'';tag.className='ai-tag '+(usedProvider==='gemini'?'cloud':'local');
+    let stored=$('ai-stored-tag');
+    if(!stored){stored=node('span','ai-tag','已存');stored.id='ai-stored-tag';stored.title='之前分析過的回答，這次沒有呼叫 AI';tag.after(stored);}
+    stored.hidden=!ollama?.cached;
     const conclusion=withoutRoleTags(firstSentence(text(clean.summary)))||'這次回答的結論無法核對。';
     $('named-review-summary').textContent=conclusion;
     const holder=renderHighlights(clean,references,steps,evaluation,question,statedValues(conclusion));
     renderEvidence(debug?reviewPresentation(review,evaluation,true):clean,references,steps,evaluation,holder);
     const omitted=$('ai-omitted');
     omitted.hidden=debug||!clean.omitted;
-    omitted.textContent=clean.omitted?'已略過 '+clean.omitted+' 句無法核對的內容':'';
+    omitted.textContent=clean.omitted?'另有 '+clean.omitted+' 句無法用追蹤資料核對，已隱藏':'';
     const meta=$('named-review-origin');
     meta.hidden=!debug;
     if(debug){
@@ -421,6 +488,40 @@ export function createNamedLLM({state,seek}) {
     if(!existing){records=[...records.slice(-99),record];persist();}
     active={...(existing??record),bound,review:reply.review};
   }
+  // When a clip opens, show answers the server already stored for the shortcut questions.
+  // cache_only never calls a model; a missing answer is a quiet 404.
+  let storedGeneration=0;
+  async function loadStored(){
+    const p=packet(),source=sourceKey(),provider=providers.provider,shown=historyGeneration;
+    if(!p||pending||active||providers.status.checking)return;
+    const token=++storedGeneration;
+    const fresh=()=>token===storedGeneration&&source===sourceKey()&&!pending&&shown===historyGeneration&&provider===providers.provider;
+    let first=null;
+    for(const question of shortcutsText){
+      try{
+        const bound=await buildManualRequest(p,question);
+        if(!fresh())return;
+        const response=await postLocal('analyze',bound,fetch,provider,{cacheOnly:true});
+        if(!response.ok||response.status===204)continue;
+        const data=await response.json();
+        if(!fresh())return;
+        if(data.cached!==true||!analysisMatchesProvider(data,provider,providers.status.gemini?.model)||
+          !data.reply?.review||!evaluationMatchesReview(data.evaluation,data.reply.review))continue;
+        const reply=validateManualReply(data.reply,bound,{allowUncited:true});
+        remember(reply,bound,{provider:data.provider,model:data.model,model_digest:data.model_digest,prompt_version:data.prompt_version,created_at:data.created_at,evaluation:data.evaluation,cached:true});
+        // The browser history may already hold this answer; mark the shown copy as stored either way.
+        active={...active,ollama:{...active.ollama,cached:true}};
+        first??=active;
+      }catch{/* no stored answer is shown */}
+    }
+    if(fresh()&&first){
+      active=first;display(true);
+      // Same follow-up context as when the shortcut is clicked, so stored follow-ups match too.
+      coach.remember(answerIntent(first.question),firstSentence(reviewPresentation(first.review,first.ollama?.evaluation).summary.map(part=>part.text).join('')));
+    }else if(fresh())active=null;
+  }
+  providers.subscribe(()=>{if(!active&&!pending)void loadStored();});
+
   async function analyze(question){
     const source=sourceKey(),p=packet(),task={question:answerIntent(question.trim())};
     pending=task;history.open=false;historyGeneration++;
@@ -428,17 +529,29 @@ export function createNamedLLM({state,seek}) {
     try{
       const bound=await buildManualRequest(p,question);
       if(source!==sourceKey()||pending!==task)return;
-      const response=await postLocal('analyze',bound),data=await response.json();
+      const provider=providers.provider;
+      const response=await postLocal('analyze',bound,fetch,provider);let data=null;
+      try{data=await response.json();}catch{data={};}
       if(source!==sourceKey()||pending!==task)return;
-      if(!response.ok){if(response.status===503)void model.check();throw new Error(data.error?.message??'本機分析未完成。');}
-      if(data.kind!=='local_tactical_analysis'||data.provider!=='ollama'||data.model!=='qwen3:8b'||
-        !/^[a-f0-9]{64}$/.test(data.model_digest)||data.validation?.schema_and_references!=='passed'||
-        !data.reply?.review||!evaluationMatchesReview(data.evaluation,data.reply.review))throw new Error('本機服務回覆無法核對。');
+      if(!response.ok){
+        if(response.status===503){void model.check();void providers.check();}
+        throw Object.assign(new Error(data.error?.message??'分析未完成。'),{status:response.status,code:data.error?.code});
+      }
+      if(!analysisMatchesProvider(data,provider,providers.status.gemini?.model)||
+        !data.reply?.review||!evaluationMatchesReview(data.evaluation,data.reply.review))throw new Error('分析服務回覆無法核對。');
       const reply=validateManualReply(data.reply,bound,{allowUncited:true});
-      remember(reply,bound,{model:data.model,model_digest:data.model_digest,prompt_version:data.prompt_version,created_at:data.created_at,evaluation:data.evaluation});
+      remember(reply,bound,{provider:data.provider,model:data.model,model_digest:data.model_digest,prompt_version:data.prompt_version,created_at:data.created_at,evaluation:data.evaluation,cached:data.cached});
+      coach.remember(task.question,firstSentence(reviewPresentation(reply.review,data.evaluation).summary.map(part=>part.text).join('')));
+      if(provider==='gemini')void providers.check();
       message();
     }catch(error){
-      if(source===sourceKey()&&pending===task)message(error.message||'本機分析未完成。','error');
+      if(source===sourceKey()&&pending===task){
+        const view=errorView(error,providers.provider);
+        message(view.message||'分析未完成。','error');
+        if(view.offerOllama){
+          const b=button('改用本機 Ollama',()=>{providers.provider='ollama';message();});b.className='text-button ai-switch';status.append(' ',b);
+        }
+      }
     }finally{
       if(pending===task){
         pending=null;display(true);
@@ -522,17 +635,18 @@ export function createNamedLLM({state,seek}) {
   model.subscribe(controls.refresh);
   const refreshModel=()=>{if(!document.hidden)void model.check();};
   document.addEventListener('visibilitychange',refreshModel);
-  window.setInterval(refreshModel,8000);void model.check();
+  window.setInterval(refreshModel,8000);void model.check();void providers.check();
 
   function reset(){
     active=null;pending=null;currentKey=null;historyGeneration++;history.open=false;
     input.value='';input.disabled=true;$('open-named-llm').disabled=true;
     result.hidden=true;evidencePanel.open=false;message();renderHistory();controls.refresh();developerTools?.refresh();
+    coach?.clip();
   }
-  return {model,reset,update(){
+  return {model,providers,coach,frame(){coach.frame();controls.refresh();},reset,update(){
     const p=packet(),source=sourceKey();
     if(currentKey!==source){
-      reset();currentKey=source;
+      reset();currentKey=source;void loadStored();
       input.value=drafts.get(source)??'';
       if(state.namedLLMError)message(state.namedLLMError,'error');
     }

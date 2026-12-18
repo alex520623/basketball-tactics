@@ -1,12 +1,16 @@
 import { validateManifest, validateClip, frameAtTime, pointFor, trailSegments,
   courtTransform, clockText, elapsedText, annotationAtFrame, annotationRuns, validateEvidence, validateLLMReview, validateSavedReview, filterClipEntries, validateTactics,
-  validateTacticalPackets, validateTacticalReviews, validateNamedPlays, NAMED_PATTERN_NAMES, validateNamedPackets, validateNamedReviews } from "/model.mjs";
+  validateTacticalPackets, validateTacticalReviews, validateNamedPlays, NAMED_PATTERN_NAMES, validateNamedPackets, validateNamedReviews, demoSelectionNote, validateOutcomes } from "/model.mjs";
 import { createWorkbench, playTitle, displayClipLabel, playRoles, courtStep, ballColor, analysisIntervals } from "/workbench.mjs";
 import { createNamedLLM } from "/named-llm.mjs";
 import { createWorkstation, setupS2, renderS2, setPlayButton } from "/workstation.mjs";
 import { createVideoUI } from "/video.mjs";
 import { createAnnotationUI } from "/annotations.mjs";
 import { createPredictionUI } from "/prediction.mjs";
+import { createLearnUI, createGuideDiagram, diagramFrames, tacticGuide } from "/learn.mjs";
+import { createCatalog } from "/catalog.mjs";
+import { createPassDecision } from "/pass-decision.mjs";
+import { createTacticsBoard } from "/tactics-board.mjs";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("court"), ctx = canvas.getContext("2d");
@@ -19,7 +23,7 @@ const state = { manifest: null, clip: null, cursor: 0, playing: false, selected:
   namedPlays: null, namedPlayError: "", namedPlayId: null, namedPackets:null,namedReviews:null,namedPacketError:"",namedLLMError:"" };
 const palette = ["#2667b3", "#c66a30", "#52788b", "#ad7155"];
 let ui = null;
-let namedLLM = null, workstation = null, videoUI = null, annotationUI = null, predictionUI = null;
+let catalog = null, namedLLM = null, workstation = null, videoUI = null, annotationUI = null, predictionUI = null, learnUI = null, passDecision = null, tacticsBoard = null;
 const controls = ["show-trails", "flip-y", "timeline", "reset", "previous", "play", "next", "speed", "trail-window", "clear-selection"];
 const colorFor = id => state.colors.get(id) ?? "#758180";
 const nameFor = p => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.player_id;
@@ -53,7 +57,8 @@ function pause() {
 }
 
 function setTime(time, shouldPause = true) {
-  if (!state.clip) return;
+  // The tactics board holds one frame; leave the board to move in time again.
+  if (!state.clip || state.board) return;
   if (shouldPause) pause();
   state.cursor = Math.max(0, Math.min(time, state.clip.timeline.duration_ms));
   if (shouldPause) videoUI?.seekOriginal(state.cursor);
@@ -73,7 +78,7 @@ function tick(now) {
 }
 
 function togglePlay() {
-  if (!state.clip || state.clip.timeline.duration_ms === 0) return;
+  if (!state.clip || state.clip.timeline.duration_ms === 0 || state.board) return;
   if (videoUI?.showsOriginal) { videoUI.toggleOriginal(); return; }
   if (state.playing) return pause();
   if (state.cursor >= state.clip.timeline.duration_ms) state.cursor = 0;
@@ -530,6 +535,7 @@ function renderNamedPlayDetails() {
   }
   byId("named-play-limits").replaceChildren(...c.limitations.map(t => element("li", "", t)));
   namedLLM?.update();
+  catalog?.update();
 }
 
 function labelBounds(transform, width) {
@@ -791,11 +797,43 @@ function render() {
   byId("current-quality").textContent = count ? `此影格 ${count} 則` : "目前無警告";
   byId("current-quality").classList.toggle("warning", count > 0);
   renderAnnotations(index);
+  passDecision?.frame(index);
+  tacticsBoard?.frame();
   draw(index);
   ui?.frame(index);
   workstation?.frame(index);
   annotationUI?.frame(index);
   predictionUI?.frame(index);
+  learnUI?.frame(index);
+  namedLLM?.frame();
+  syncModes();
+}
+
+// Three main modes; each shows only its own controls. Pass decisions live inside the pass options.
+let modeButtons = null;
+function currentMode() { return state.board ? "board" : predictionUI?.enabled ? "predict" : "replay"; }
+function setupModes() {
+  const group = element("div", "segmented mode-switch"); group.id = "mode-switch";
+  group.setAttribute("role", "group"); group.setAttribute("aria-label", "操作模式");
+  modeButtons = [["replay", "戰術回放"], ["predict", "預測挑戰"], ["board", "戰術板"]].map(([mode, label]) => {
+    const b = element("button", "", label); b.type = "button"; b.dataset.mode = mode;
+    b.onclick = () => switchMode(mode); group.append(b); return b;
+  });
+  document.querySelector(".s2-tools").prepend(group);
+  syncModes();
+}
+function switchMode(mode) {
+  if (mode !== "board") tacticsBoard.exit();
+  if ((mode === "predict") !== predictionUI.enabled) byId("prediction-toggle").click();
+  if (mode !== "replay") passDecision.stop();
+  if (mode === "board") tacticsBoard.enter();
+  syncModes(); render();
+}
+function syncModes() {
+  if (!modeButtons) return;
+  const mode = currentMode();
+  for (const b of modeButtons) { b.setAttribute("aria-pressed", String(b.dataset.mode === mode)); b.disabled = !state.namedPlayId; }
+  for (const name of ["replay", "predict", "board"]) document.body.classList.toggle("mode-" + name, name === mode);
 }
 
 async function fetchJson(url, signal, withDigest = false) {
@@ -823,8 +861,9 @@ async function loadClip(clipId) {
   state.tactics = null; state.tacticsError = "";
   state.tacticalPackets = null; state.tacticalReviews = null; state.tacticalReviewError = ""; state.entry = null;
   videoUI?.resetOriginal();
+  passDecision?.clip(); tacticsBoard?.clip();
   state.namedPlays = null; state.namedPlayError = ""; buildNamedPlays(null);
-  state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
+  state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();state.outcomes=null;
   renderTacticalReview();
   renderLLM(); renderSavedReview(null); buildTactics(null);
   ui?.loading();
@@ -846,7 +885,7 @@ async function loadClip(clipId) {
     if (loadId !== state.loadId) return;
     let evidence = null, evidenceError = "", evidenceDigest = "", savedReview = null, savedReviewError = "", tactics = null, tacticsError = "", tacticsDigest = "";
     let tacticalPackets = null, tacticalReviews = null, tacticalReviewError = "";
-    let namedPlays = null, namedPlayError = "", namedDigest="",namedPackets=null,namedReviews=null,namedPacketError="",namedLLMError="";
+    let namedPlays = null, namedPlayError = "", namedDigest="",namedPackets=null,namedReviews=null,namedPacketError="",namedLLMError="",outcomes=null;
     if (entry.analysis_path) {
       try {
         const evidenceDocument = await fetchJson(new URL(entry.analysis_path, new URL("/data/manifest.json", location.href)), state.controller.signal, true);
@@ -906,7 +945,13 @@ async function loadClip(clipId) {
         }
       }catch(error){if(error.name==='AbortError')throw error;namedPacketError=error.message;}
     }
+    if(entry.outcome_path && namedPlays){
+      // A missing or mismatched outcome file only hides the result card.
+      try{outcomes=validateOutcomes(await fetchJson(new URL(entry.outcome_path,new URL("/data/manifest.json",location.href)),state.controller.signal),clip,namedPlays);}
+      catch(error){if(error.name==="AbortError")throw error;outcomes=null;}
+    }
     if (loadId !== state.loadId) return;
+    state.outcomes=outcomes;
     state.namedPlays = namedPlays; state.namedPlayError = namedPlayError;
     state.namedPackets=namedPackets;state.namedReviews=namedReviews;state.namedPacketError=namedPacketError;state.namedLLMError=namedLLMError;
     state.evidence = evidence; state.evidenceError = evidenceError;
@@ -935,7 +980,7 @@ async function loadClip(clipId) {
     state.evidence = null; state.savedReview = null; state.savedReviewError = ""; state.tactics = null; state.tacticsError = "";
     state.entry = null; state.tacticalPackets = null; state.tacticalReviews = null; state.tacticalReviewError = "";
     state.namedPlays = null; state.namedPlayError = "";
-    state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();
+    state.namedPackets=null;state.namedReviews=null;state.namedPacketError="";state.namedLLMError="";namedLLM?.reset();state.outcomes=null;
     buildEvidence(null); buildTactics(null); renderTacticalReview(); buildNamedPlays(null);
     ui?.loaded();
     videoUI?.sync();
@@ -989,6 +1034,23 @@ function populateClipOptions(query = "") {
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 document.addEventListener("keydown", event => { if (event.code === "Space" && [document.body, canvas].includes(event.target)) { event.preventDefault(); togglePlay(); } });
+// Whole-page full screen for demos (Fullscreen API; webkit prefix for older Safari). F toggles it when no field has focus.
+{
+  const root = document.documentElement, enter = root.requestFullscreen ?? root.webkitRequestFullscreen;
+  const exit = () => (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
+  const active = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+  if (enter && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true)) {
+    const button = element("button", "stats-button fullscreen-button", "全螢幕"); button.type = "button"; button.id = "toggle-fullscreen";
+    const sync = () => { const on = active(); button.textContent = on ? "離開全螢幕" : "全螢幕"; button.setAttribute("aria-pressed", String(on)); button.title = on ? "離開全螢幕（Esc 或 F）" : "整頁全螢幕（F）"; };
+    const toggle = () => { try { const r = active() ? exit() : enter.call(root); r?.catch?.(() => {}); } catch {} };
+    button.onclick = toggle;
+    document.addEventListener("fullscreenchange", sync); document.addEventListener("webkitfullscreenchange", sync);
+    document.addEventListener("keydown", event => {
+      if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey && [document.body, canvas].includes(event.target)) { event.preventDefault(); toggle(); }
+    });
+    sync(); document.querySelector(".topbar").append(button);
+  }
+}
 canvas.addEventListener("click", event => {
   if (!state.clip) return;
   const box = canvas.getBoundingClientRect(), transform = replayTransform(box.width, box.height, state.clip.coordinate_system);
@@ -1005,6 +1067,17 @@ namedLLM=createNamedLLM({state,seek:setTime,render});
 setupS2({state,render});
 annotationUI = createAnnotationUI({state, seek:setTime, render});
 predictionUI = createPredictionUI({state, seek:setTime, render, play:() => { if (!state.playing) togglePlay(); }});
+learnUI = createLearnUI({state, seek:setTime});
+catalog = createCatalog({state, loadClip, guide: tacticGuide,
+  readClip: async entry => validateClip(await fetchJson(new URL(entry.path, new URL("/data/manifest.json", location.href)).href), entry),
+  diagram: pattern => { const frames = diagramFrames(pattern); if (!frames?.length) return null; const d = createGuideDiagram(pattern); d.show(frames.length - 1, ""); return d.svg; }});
+const currentCandidate = () => state.namedPlays?.candidates.find(c => c.candidate_id === state.namedPlayId);
+const askCoach = question => namedLLM.coach.ask(question);
+passDecision = createPassDecision({state, render, pause, askAI: askCoach, offense: currentCandidate,
+  seek: setTime, play: () => { if (!state.playing) togglePlay(); }});
+state.passDecision = passDecision;
+tacticsBoard = createTacticsBoard({state, render, pause, askAI: askCoach, candidate: currentCandidate});
+setupModes();
 videoUI = createVideoUI({state, seek:setTime, openClip:loadClip, model:namedLLM.model, updateEntries(entries) {
   if (!state.manifest) return;
   const existing = state.manifest.clips.filter(entry => entry.source_kind === "video");
@@ -1022,6 +1095,7 @@ refreshLLMStatus();
 try {
   state.manifest = validateManifest(await fetchJson("/data/manifest.json"));
   ui.catalog();
+  void catalog.start();
   const selected = populateClipOptions();
   byId("clip-search").disabled = false;
   const summary = state.manifest.collection_summary;
@@ -1031,7 +1105,7 @@ try {
     byId("collection-note").hidden = false;
     const counts = namedSummary.candidates_by_pattern;
     const distribution = Object.entries(counts).map(([key,count])=>`${NAMED_PATTERN_NAMES[key] ?? key} ${count}`).join("、");
-    byId("collection-note").textContent = `戰術辨識 · 已檢查 ${namedSummary.clips_scanned} 個片段，去除重疊後：${distribution}。搜尋戰術英文名稱查看。未找到結果不代表沒有戰術；結果數量不代表辨識準確率。已儲存報告保留原本的分析對象。`;
+    byId("collection-note").textContent = `戰術辨識 · 已檢查 ${namedSummary.clips_scanned} 個片段，去除重疊後：${distribution}。${demoSelectionNote(state.manifest.demo_selection)}搜尋戰術英文名稱查看。未找到結果不代表沒有戰術；結果數量不代表辨識準確率。已儲存報告保留原本的分析對象。`;
   } else if (prototype) {
     byId("collection-note").hidden = false;
     const reviews = state.manifest.clips.filter(e => e.tactical_review_path).length;

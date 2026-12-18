@@ -1,4 +1,5 @@
 // Presentation-only adapters. Source analysis and timestamps remain unchanged.
+import {outcomeCard} from "./model.mjs";
 export const gameKey = entry => entry.source_kind === "video" ? "video" : /^(\d{10})-/.exec(entry.clip_id)?.[1] ?? "other";
 
 // Historical export labels stay intact; use plain language in lists and tooltips.
@@ -215,6 +216,21 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
       root.append(b);
     }
     if(kind==='evidence' && value)chart(value);
+    outcome(kind==='named'?value:null);
+  }
+
+  // Possession result from play-by-play, after the steps. Hidden when the clip has no outcome file.
+  function outcome(candidate) {
+    const box=$('stage-outcome');if(!box)return;
+    const card=candidate&&outcomeCard(state.outcomes,candidate.candidate_id);
+    box.replaceChildren();box.hidden=!card;if(!card)return;
+    const button=node('button','outcome-card');button.type='button';button.disabled=card.seekMs===null;
+    button.append(node('span','outcome-label','回合結果'),node('span','outcome-summary',card.summary));
+    if(card.time)button.append(node('span','outcome-time',card.time));
+    if(card.detail)button.append(node('span','outcome-detail',card.detail));
+    button.append(node('span','outcome-source','NBA 逐球紀錄 · 時間精度約 1 秒'));
+    if(card.seekMs!==null)button.addEventListener('click',()=>{state.selected=null;seek(card.seekMs);});
+    box.append(button);
   }
 
   function loaded() {
@@ -254,6 +270,7 @@ export function createWorkbench({state, loadClip, seek, render, refilter, readCl
     trackKey='';spans=[];
     $('analysis-track').replaceChildren(node('span','track-no-data','正在載入片段…'));
     $('stage-sequence').replaceChildren();$('timeline-ruler').replaceChildren();$('current-stage').textContent='';
+    if($('stage-outcome')){$('stage-outcome').replaceChildren();$('stage-outcome').hidden=true;}
     $('previous-stage').disabled=true;$('next-stage').disabled=true;
     $('speed-chart').replaceChildren();$('clip-download').hidden=true;$('analysis-kind').disabled=true;
     for(const id of ['named-play-panel','tactics-panel','evidence-panel','research-panel','analysis-empty']) $(id).hidden=true;

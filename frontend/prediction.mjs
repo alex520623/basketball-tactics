@@ -268,7 +268,7 @@ export function createPredictionUI({state, seek, play, render}) {
     const skip = node("button", "text-button", "略過這題"); skip.type = "button";
     skip.onclick = () => { run.skip(); card.hidden = true; updateSpoilers(); render(); toggle.focus(); };
     const flag = source.source === "unconfirmed" ? node("p", "prediction-flag", "答案未經確認")
-      : node("p", "prediction-note", source.source === "corrected" ? "答案依你修正後的步驟與角色。" : "答案是你確認過的系統步驟。");
+      : node("p", "prediction-note", source.source === "corrected" ? "選出這個戰術的下一步（依你修正過的標註）。" : source.record?.demo_seed ? "選出這個戰術的下一步。" : "選出這個戰術的下一步（依你確認過的標註）。");
     card.replaceChildren(title, flag, list, node("p", "prediction-note", "按 1–3 作答，Esc 略過。"), skip);
     card.hidden = false; shownAt = performance.now();
     list.firstElementChild.focus();
